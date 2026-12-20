@@ -15,7 +15,7 @@ const DAYS = [
 ];
 // 요일 없이 "영업시간이 11:00 ~ 01:00"처럼 말한 시간
 const NO_DAY = "영업시간";
-const HOURS_WORD = /(?:영업|운영|진료)\s?시간|운영합니다|영업합니다|엽니다/;
+const HOURS_WORD = /(?:영업|운영|진료)\s?시간|운영(?:합|한|하|해)|영업(?:합|한|하|해)|엽니다|문을 엽/;
 const WEEK = "월화수목금토일";
 // "주말"은 토요일과 일요일 둘 다로 센다
 const WEEKEND = /주말/;
@@ -24,6 +24,12 @@ const RANGE = /(\d{1,2})(?::(\d{2}))?\s?시?\s?(?:부터\s?)?[~\-–]\s?(\d{1,2}
 const KTIME = "(오전|오후|아침|낮|저녁|밤|새벽)?\\s?(\\d{1,2})\\s?시(?:\\s?(\\d{1,2})\\s?분|\\s?(반))?";
 const KRANGE = new RegExp(`${KTIME}\\s?(?:부터|~|-)\\s?${KTIME}`);
 const KUNTIL = new RegExp(`${KTIME}\\s?까지`);
+// "18:30까지"처럼 시계 모양으로 쓴 끝 시각
+// "09:00부터 22:00까지"처럼 시계 모양 시각을 '부터'로 이은 범위
+const CRANGE = /(\d{1,2}):(\d{2})\s?부터\s?(\d{1,2}):(\d{2})/;
+const CUNTIL = /(?<![\d:~\-–])(\d{1,2}):(\d{2})\s?까지/;
+// "주말 진료 정보 확인 필요"처럼 연다고 말한 게 아닌 문장
+const UNSURE = /확인\s?(?:이\s?)?필요|확인해\s?(?:보|주)|여부|불확실|알\s?수\s?없/;
 const START = /(\d{1,2}):(\d{2})\s?(?:시작|오픈)/;
 const CLOSED = /휴진(?!\s?없)|휴무(?!\s?없)|쉽니다|쉬어요|문을 닫/;
 const OPEN = /진료|영업|운영|문을 열/;
@@ -36,7 +42,9 @@ function k24(ampm, h, min, half) {
   return hhmm(hour, half ? "30" : min ? String(min).padStart(2, "0") : "00");
 }
 // 문장 조각에서 첫 시간 표현을 찾는다 → { value, end } (end: 시간 표현이 끝난 자리)
-function timeOf(clause) {
+function timeOf(raw) {
+  // "자정"은 24시, "정오"는 12시로 읽는다(글자 수가 같아 자리값이 바뀌지 않는다)
+  const clause = raw.replace(/자정/g, "24시").replace(/정오/g, "12시");
   const found = [];
   const r = clause.match(RANGE);
   if (r && Number(r[1]) <= 24 && Number(r[3]) <= 24) found.push({ value: `${hhmm(r[1], r[2])}~${hhmm(r[3], r[4])}`, at: r.index, end: r.index + r[0].length });
@@ -50,6 +58,10 @@ function timeOf(clause) {
   }
   const u = clause.match(KUNTIL);
   if (u && !found.some((f) => f.at <= u.index && u.index < f.end)) found.push({ value: `~${k24(u[1], u[2], u[3], u[4])}`, at: u.index, end: u.index + u[0].length });
+  const cr = clause.match(CRANGE);
+  if (cr && !found.some((f) => f.at <= cr.index && cr.index < f.end)) found.push({ value: `${hhmm(cr[1], cr[2])}~${hhmm(cr[3], cr[4])}`, at: cr.index, end: cr.index + cr[0].length });
+  const c = clause.match(CUNTIL);
+  if (c && !found.some((f) => f.at <= c.index && c.index < f.end)) found.push({ value: `~${hhmm(c[1], c[2])}`, at: c.index, end: c.index + c[0].length });
   found.sort((x, y) => x.at - y.at);
   return found[0] || null;
 }
@@ -88,7 +100,7 @@ function readClause(clause, out) {
     return;
   }
   const days = daysIn(clause);
-  if (!days.length) return;
+  if (!days.length || UNSURE.test(clause)) return;
   let value = null;
   if (/연중무휴|365일/.test(clause)) value = "문 엶";
   else if (CLOSED.test(clause)) value = "쉼";
@@ -102,7 +114,8 @@ export function factsOf(text, { withSrc = false } = {}) {
   if (!text) return out;
   // 전화번호는 "02.704.7575", "02 704 7575"도 같은 모양(02-704-7575)으로 맞춰 비교한다
   for (const m of text.matchAll(/(?<!\d)(0\d{1,2})[-.\s](\d{3,4})[-.\s](\d{4})(?!\d)/g)) out.push({ key: "전화", value: `${m[1]}-${m[2]}-${m[3]}`, src: around(text, m.index, m[0].length) });
-  for (const m of text.matchAll(/([가-힣]+(?:\d+)?(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)/g)) {
+  // 도로명 + 건물번호. "예약으로 24시간"처럼 조사 "으로"로 끝나는 말과 뒤에 시간·단위가 붙은 숫자는 주소가 아니다.
+  for (const m of text.matchAll(/([가-힣]+\d*(?<!으)(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)(?!\d|\s?(?:시|분|개|곳|명|년|월|일|위|층|번째|%|km|m\b|대|살|세|회|건|원|만|천))/g)) {
     // "해양로195번길 180"처럼 번길 주소는 도로명에 번길을 붙여 쓴다
     const [road, num] = [m[1], m[2].replace(/\s+/g, "")];
     const value = /번길/.test(num) ? num.replace(/^(\d+번길)(\d.*)$/, `${road}$1 $2`) : `${road} ${num}`;
@@ -115,7 +128,7 @@ export function factsOf(text, { withSrc = false } = {}) {
       const [i, j] = [WEEK.indexOf(a), WEEK.indexOf(b)];
       return j > i ? WEEK.slice(i, j + 1).split("").map((d) => `${d}요일\u200b `).join("") : all;
     })
-    .replace(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:·|,\s?)(?=[월화수목금토일](?:요일)?(?:[은는에도과및,·\s\d(~)]|$))/g, "$1요일\u200b ");
+    .replace(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:·|\/|,\s?)(?=[월화수목금토일](?:요일)?(?:[은는에도과및,·/\s\d(~)]|$))/g, "$1요일\u200b ");
   for (const clause of joined.split(/[,.;·]|\s및\s/)) {
     const before = out.length;
     readClause(clause, out);

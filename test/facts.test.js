@@ -114,3 +114,30 @@ test("쉼표로 나열한 요일, 월요일로 시작하지 않는 요일 범위
   const r = compareFacts([{ model: "a", text: "수~일 10:00~19:00 운영합니다." }]);
   assert.equal(r[0].values[0].proof[0].text, "수~일 10:00~19:00 운영합니다");
 });
+
+test("'예약으로 24시간', '도보로 5분' 같은 말은 주소가 아니다", () => {
+  assert.deepEqual(factsOf("네이버 예약으로 24시간 접수하고, 역에서 도보로 5분, 주차는 2층으로 10대"), []);
+  assert.deepEqual(factsOf("주소는 삼학사로 88입니다"), [{ key: "주소", value: "삼학사로 88" }]);
+  assert.deepEqual(factsOf("올림픽로 76 J타워 202호"), [{ key: "주소", value: "올림픽로 76" }]);
+});
+
+test("'확인 필요'는 연다는 말로 읽지 않고, '18:30까지'와 '자정'을 읽는다", () => {
+  assert.deepEqual(factsOf("진료 가능 요일 주말 진료 정보 확인 필요"), []);
+  assert.deepEqual(factsOf("평일 18:30까지·토요일 14:00까지로 안내돼 있어요"), [
+    { key: "평일", value: "~18:30" },
+    { key: "토요일", value: "~14:00" },
+  ]);
+  assert.deepEqual(factsOf("공식 안내 기준 매일 오전 10시~자정 운영입니다"), [{ key: "매일", value: "10:00~24:00" }]);
+  assert.deepEqual(factsOf("평일 09:00~18:30까지"), [{ key: "평일", value: "09:00~18:30" }]);
+});
+
+test("빗금으로 묶은 요일, '부터'로 이은 시계 시각, 요일 없이 '운영한다'고 한 시간을 읽는다", () => {
+  assert.deepEqual(factsOf("진료 가능 요일 월/수 21:00까지, 토/일 13:00까지"), [
+    { key: "월요일", value: "~21:00" },
+    { key: "수요일", value: "~21:00" },
+    { key: "토요일", value: "~13:00" },
+    { key: "일요일", value: "~13:00" },
+  ]);
+  assert.deepEqual(factsOf("주요 장점 09:00부터 22:00까지 운영하며 친절한 진료를 제공함"), [{ key: "영업시간", value: "09:00~22:00" }]);
+  assert.deepEqual(factsOf("밤 11시부터 새벽 1시까지 운영한다고 소개되어 있습니다"), [{ key: "영업시간", value: "23:00~01:00" }]);
+});
