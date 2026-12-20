@@ -1,0 +1,202 @@
+// 첫 화면: 지역과 업종을 고른다.
+import { api, go } from "./app.js";
+import { html, raw, esc, weekLabel, factText } from "./ui.js";
+
+const EXAMPLES = [
+  { label: "마포 소아과", region: "seoul-mapo", leaf: "services-health-pediatrics" },
+  { label: "부산 카페", region: "busan", leaf: "places-cafes" },
+  { label: "송파 동물병원", region: "seoul-songpa", leaf: "services-pets-vets" },
+  { label: "강남 미용실", region: "seoul-gangnam", leaf: "services-beauty-hair" },
+];
+
+export function renderHome(root) {
+  root.dataset.view = "home";
+  root.dataset.key = "";
+  root.innerHTML = html`
+    <section class="card hero">
+      <h1>손님이 AI에게 <em>"우리 동네 ○○ 추천해 줘"</em>라고 물으면, 우리 가게가 나올까요?</h1>
+      <p>ChatGPT, 네이버 AI 브리핑 같은 AI 6곳에 매주 같은 질문을 하고 답을 모으는 GenRank.com 자료로,
+      우리 동네·우리 업종에서 AI가 어느 가게를 꼽는지, 우리 가게를 뭐라고 소개하는지, 어떤 사이트를 읽고 답했는지 보여 드려요.</p>
+
+      <form id="pick" autocomplete="off">
+        <div class="field">
+          <label for="region">우리 가게가 있는 곳</label>
+          <input class="input" id="region" placeholder="불러오는 중…" disabled role="combobox" aria-expanded="false" aria-controls="region-list" aria-autocomplete="list">
+          <ul class="suggest" id="region-list" role="listbox" hidden></ul>
+        </div>
+        <div class="field">
+          <label for="leaf">업종</label>
+          <select class="input" id="leaf" disabled><option>먼저 지역을 골라 주세요</option></select>
+        </div>
+        <div class="cta"><button class="btn" id="go" type="submit" disabled>우리 동네 AI 답 보기</button></div>
+        <div class="notice error" id="home-error" hidden></div>
+      </form>
+
+      <div class="examples">
+        <p>예시로 먼저 보기</p>
+        <div class="chips">
+          ${EXAMPLES.map((e) => raw(html`<button class="chip" type="button" data-r="${e.region}" data-c="${e.leaf}">${e.label}</button>`))}
+        </div>
+      </div>
+      <div class="preview" id="preview" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>이렇게 점검해요</h2>
+      <p class="lead">매주 월요일 5분이면 돼요.</p>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>AI 6곳의 이번 주 답을 봐요</b><span>"마포 소아과 추천해 줘"에 AI마다 어떤 곳을 꼽았는지, 몇 곳이 같은 가게를 꼽았는지 보여요.</span></div></li>
+        <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI가 우리 가게를 소개한 실제 문장, 지난 8주 동안의 변화가 나와요.</span></div></li>
+        <li><span class="n">3</span><div><b>이번 주 할 일을 챙겨요</b><span>우리 가게를 빠뜨린 AI가 읽은 사이트(네이버 플레이스, 블로그, 업종 정보 사이트…)를 열어 우리 가게 정보부터 확인해요.</span></div></li>
+      </ol>
+    </section>
+
+    <footer class="note">
+      <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. AI가 답을 만들 때 무엇을 읽었는지 보여 줄 뿐이에요.</p>
+      <p>출처: <a href="https://www.genrank.com/ko-kr/r" target="_blank" rel="noopener">GenRank.com 지역 지수</a> · <a href="https://www.genrank.com/methodology" target="_blank" rel="noopener">측정 방법</a></p>
+    </footer>
+  `;
+
+  root.querySelectorAll(".examples .chip").forEach((b) =>
+    b.addEventListener("click", () => go({ region: b.dataset.r, leaf: b.dataset.c })),
+  );
+  setupForm(root);
+  showPreview(root.querySelector("#preview"));
+}
+
+// 첫 화면 미리보기: 첫 예시의 이번 주 실제 결과를 몇 줄로 보여 준다
+async function showPreview(box) {
+  const ex = EXAMPLES[0];
+  let m;
+  try {
+    m = await api(`/api/market?region=${ex.region}&leaf=${ex.leaf}`);
+  } catch {
+    return; // 미리보기는 없어도 쓰는 데 지장이 없다
+  }
+  const s = m.summary;
+  const clash = m.shops.find((x) => x.factClash?.length && !x.platform);
+  const clashFact = clash?.facts.find((f) => f.conflict);
+  const lines = [
+    html`AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳 가운데 ${s.answered}곳 모두 꼽은 곳은 ${s.agreedByAll.length}곳`,
+    html`한 AI만 꼽은 곳은 ${s.namedByOne}곳`,
+  ];
+  if (clashFact) {
+    lines.push(html`${clash.name}의 ${clashFact.key} 정보를 AI마다 다르게 말함: ${clashFact.values.map((v) => factText(v.value)).join(" / ")}`);
+  }
+  box.innerHTML = html`
+    <p class="pq">이번 주 "${m.question.text}" 결과 미리보기</p>
+    <ul>${lines.map((l) => raw(`<li>${l}</li>`))}</ul>
+    <button class="btn secondary small" type="button">${clash ? `${clash.name} 점검표 열어 보기` : "결과 열어 보기"}</button>
+    <p class="src">측정 주 ${weekLabel(m.week.start)} · 출처: GenRank.com</p>`;
+  box.hidden = false;
+  box.querySelector("button").addEventListener("click", () => go({ region: ex.region, leaf: ex.leaf, me: clash?.slug }));
+}
+
+async function setupForm(root) {
+  const input = root.querySelector("#region");
+  const list = root.querySelector("#region-list");
+  const leafSel = root.querySelector("#leaf");
+  const btn = root.querySelector("#go");
+  const errBox = root.querySelector("#home-error");
+  let catalog;
+  let chosen = null;
+  let active = -1;
+
+  try {
+    catalog = await api("/api/catalog");
+  } catch (err) {
+    errBox.hidden = false;
+    errBox.textContent = `지역 목록을 불러오지 못했어요. ${err.message}. 위의 예시는 눌러 볼 수 있어요.`;
+    input.placeholder = "지금은 고를 수 없어요";
+    return;
+  }
+  input.disabled = false;
+  input.placeholder = "예: 마포, 해운대, 수원, 제주";
+
+  const norm = (s) => s.replace(/\s+/g, "").toLowerCase();
+  function matches(q) {
+    const n = norm(q);
+    if (!n) return catalog.regions.slice(0, 12);
+    return catalog.regions
+      .filter((r) => [r.label, r.name, ...(r.aliases || [])].some((t) => norm(t).includes(n)))
+      .slice(0, 20);
+  }
+
+  function showList() {
+    const items = matches(input.value);
+    active = -1;
+    if (!items.length) {
+      list.innerHTML = `<li><button type="button" disabled>아직 측정하지 않는 지역이에요</button></li>`;
+    } else {
+      list.innerHTML = items
+        .map(
+          (r, i) =>
+            `<li><button type="button" role="option" id="opt-${i}" data-slug="${esc(r.slug)}">${esc(r.label)}<span class="muted">업종 ${r.leaves.length}개</span></button></li>`,
+        )
+        .join("");
+    }
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+  function hideList() {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  }
+
+  function choose(slug) {
+    chosen = catalog.regions.find((r) => r.slug === slug) || null;
+    if (!chosen) return;
+    input.value = chosen.label;
+    hideList();
+    const groups = new Map();
+    for (const l of chosen.leaves) {
+      if (!groups.has(l.group)) groups.set(l.group, []);
+      groups.get(l.group).push(l);
+    }
+    leafSel.innerHTML =
+      `<option value="">업종을 골라 주세요</option>` +
+      [...groups.entries()]
+        .map(
+          ([g, ls]) =>
+            `<optgroup label="${esc(g)}">${ls.map((l) => `<option value="${esc(l.key)}">${esc(l.name)}</option>`).join("")}</optgroup>`,
+        )
+        .join("");
+    leafSel.disabled = false;
+    btn.disabled = true;
+    leafSel.focus();
+  }
+
+  input.addEventListener("focus", showList);
+  input.addEventListener("input", () => {
+    chosen = null;
+    leafSel.disabled = true;
+    btn.disabled = true;
+    showList();
+  });
+  input.addEventListener("keydown", (e) => {
+    const opts = [...list.querySelectorAll("button[data-slug]")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!opts.length) return;
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length;
+      opts.forEach((o, i) => o.setAttribute("aria-selected", String(i === active)));
+      input.setAttribute("aria-activedescendant", opts[active].id);
+    } else if (e.key === "Enter") {
+      if (!list.hidden && opts.length) {
+        e.preventDefault();
+        choose(opts[Math.max(active, 0)].dataset.slug);
+      }
+    } else if (e.key === "Escape") hideList();
+  });
+  list.addEventListener("mousedown", (e) => e.preventDefault());
+  list.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-slug]");
+    if (b) choose(b.dataset.slug);
+  });
+  input.addEventListener("blur", () => setTimeout(hideList, 100));
+  leafSel.addEventListener("change", () => (btn.disabled = !leafSel.value));
+  root.querySelector("#pick").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (chosen && leafSel.value) go({ region: chosen.slug, leaf: leafSel.value });
+  });
+}

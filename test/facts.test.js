@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { factsOf, compareFacts } from "../functions/_lib/facts.js";
+
+test("답에서 전화·주소·요일별 시간을 뽑는다", () => {
+  const f = factsOf("주소는 마포대로 68, 전화는 02-704-7575입니다. 평일 08:00~19:00, 토 09:00~13:00, 일요일 휴진");
+  assert.deepEqual(f, [
+    { key: "전화", value: "02-704-7575" },
+    { key: "주소", value: "마포대로 68" },
+    { key: "평일", value: "08:00~19:00" },
+    { key: "토요일", value: "09:00~13:00" },
+    { key: "일요일", value: "쉼" },
+  ]);
+});
+
+test("AI끼리 다르게 말한 정보를 짚는다", () => {
+  const r = compareFacts([
+    { model: "a", text: "일요일에는 09:00~13:00 진료합니다." },
+    { model: "b", text: "진료 요일 및 시간 평일 08:00~19:00, 일요일 09:00~14:00" },
+    { model: "c", text: "일요일 진료, 주차 가능" },
+  ]);
+  assert.equal(r[0].key, "일요일");
+  assert.equal(r[0].conflict, true);
+  assert.deepEqual(r[0].values.map((v) => v.value).sort(), ["09:00~13:00", "09:00~14:00", "문 엶"]);
+  assert.equal(r.find((x) => x.key === "평일").conflict, false);
+});
+
+test("'문 엶'과 시간은 어긋나지 않고, '쉼'과는 어긋난다", () => {
+  assert.equal(compareFacts([{ model: "a", text: "토요일 진료" }, { model: "b", text: "토 09:00~13:00" }])[0].conflict, false);
+  assert.equal(compareFacts([{ model: "a", text: "토요일 휴진" }, { model: "b", text: "토 09:00~13:00" }])[0].conflict, true);
+});
+
+test("한 AI 안의 '문 엶'과 시간은 합치고, 같은 AI끼리는 엇갈림으로 보지 않는다", () => {
+  const r = compareFacts([{ model: "a", text: "일요일 진료, 진료 시간 일요일 09:00~14:00" }]);
+  assert.deepEqual(r[0].values, [{ value: "09:00~14:00", models: ["a"] }]);
+  assert.equal(r[0].conflict, false);
+  const both = compareFacts([{ model: "a", text: "토 09:00~13:00 그리고 토요일 10:00~12:00" }]);
+  assert.equal(both[0].conflict, false);
+});
+
+test("말로 쓴 시간, 주말, 끝 시각만 있는 말, 점·띄어쓰기 전화번호도 읽는다", () => {
+  assert.deepEqual(factsOf("평일 오전 9시부터 오후 6시 30분까지, 주말 오후 1시까지"), [
+    { key: "평일", value: "09:00~18:30" },
+    { key: "토요일", value: "~13:00" },
+    { key: "일요일", value: "~13:00" },
+  ]);
+  assert.deepEqual(factsOf("매일 오후 2시부터 9시까지"), [{ key: "매일", value: "14:00~21:00" }]);
+  assert.deepEqual(factsOf("연중무휴로 운영해요"), [{ key: "매일", value: "문 엶" }]);
+  assert.deepEqual(factsOf("문의 051.123.4567"), [{ key: "전화", value: "051-123-4567" }]);
+});
+
+test("끝 시각만 말한 값은 끝 시각이 다를 때만 엇갈린다", () => {
+  const same = compareFacts([{ model: "a", text: "토요일 오후 1시까지" }, { model: "b", text: "토 09:00~13:00" }]);
+  assert.equal(same[0].conflict, false);
+  const diff = compareFacts([{ model: "a", text: "토요일 오후 2시까지" }, { model: "b", text: "토 09:00~13:00" }]);
+  assert.equal(diff[0].conflict, true);
+});
+
+test("시간 뒤에 나온 요일에는 그 시간을 붙이지 않는다", () => {
+  assert.deepEqual(factsOf("월·수요일은 저녁 9시까지 진료하고 일요일에도 진료합니다"), [
+    { key: "수요일", value: "~21:00" },
+    { key: "일요일", value: "문 엶" },
+  ]);
+});

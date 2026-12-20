@@ -1,0 +1,14 @@
+{
+  "name": "ai-ipsomun",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "동네 가게 사장님이 AI 6곳의 추천 답에서 우리 가게가 어떻게 나오는지 매주 점검하는 웹 서비스 (자료 출처: GenRank.com)",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node scripts/local-server.mjs 8788",
+    "deploy": "wrangler pages deploy public --project-name ai-ipsomun"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+# Cloudflare Pages 설정. API 키는 여기에 쓰지 않고 비밀값으로 넣는다:
+#   npx wrangler pages secret put GENRANK_API_KEY --project-name ai-ipsomun
+name = "ai-ipsomun"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+# GenRank.com 응답 저장소. 직접 배포할 때는 자기 KV 네임스페이스 id로 바꾼다.
+[[kv_namespaces]]
+binding = "CACHE"
+id = "13feba5da300440ab40bee148037c7b7"

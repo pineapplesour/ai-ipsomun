@@ -1,0 +1,2 @@
+# 이 파일을 .dev.vars 로 복사하고 https://www.genrank.com/api-key 에서 받은 키를 넣으세요.
+GENRANK_API_KEY=grk_여기에_키
