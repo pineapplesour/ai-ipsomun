@@ -2,17 +2,21 @@
 // 정해 둔 모양(전화번호, "○○로 12", "토 09:00~13:00", "일요일 휴진")만 읽는다.
 
 const DAYS = [
-  ["평일", /평일|월\s?~\s?금|주중/],
-  ["월요일", /월요일/],
-  ["화요일", /화요일/],
-  ["수요일", /수요일/],
-  ["목요일", /목요일/],
-  ["금요일", /금요일/],
-  ["토요일", /토요일|(?:^|[\s,(·])토(?=\s?\d)/],
+  ["평일", /평일|월\s?~\s?[금토]|주중/],
+  ["월요일", /월요일|(?:^|[\s,(·])월(?=\s?\d{1,2}:\d{2})/],
+  ["화요일", /화요일|(?:^|[\s,(·])화(?=\s?\d{1,2}:\d{2})/],
+  ["수요일", /수요일|(?:^|[\s,(·])수(?=\s?\d{1,2}:\d{2})/],
+  ["목요일", /목요일|(?:^|[\s,(·])목(?=\s?\d{1,2}:\d{2})/],
+  ["금요일", /금요일|(?:^|[\s,(·])금(?=\s?\d{1,2}:\d{2})/],
+  ["토요일", /토요일|월\s?~\s?토|(?:^|[\s,(·])토(?=\s?\d)/],
   ["일요일", /일요일|(?:^|[\s,(·])일(?=\s?\d)/],
   ["공휴일", /공휴일/],
-  ["매일", /매일|연중무휴|365일/],
+  ["매일", /매일|연중무휴|365일|월\s?~\s?일/],
 ];
+// 요일 없이 "영업시간이 11:00 ~ 01:00"처럼 말한 시간
+const NO_DAY = "영업시간";
+const HOURS_WORD = /(?:영업|운영|진료)\s?시간|운영합니다|영업합니다|엽니다/;
+const WEEK = "월화수목금토일";
 // "주말"은 토요일과 일요일 둘 다로 센다
 const WEEKEND = /주말/;
 const RANGE = /(\d{1,2})(?::(\d{2}))?\s?시?\s?(?:부터\s?)?[~\-–]\s?(\d{1,2})(?::(\d{2}))?/;
@@ -20,6 +24,7 @@ const RANGE = /(\d{1,2})(?::(\d{2}))?\s?시?\s?(?:부터\s?)?[~\-–]\s?(\d{1,2}
 const KTIME = "(오전|오후|아침|낮|저녁|밤|새벽)?\\s?(\\d{1,2})\\s?시(?:\\s?(\\d{1,2})\\s?분|\\s?(반))?";
 const KRANGE = new RegExp(`${KTIME}\\s?(?:부터|~|-)\\s?${KTIME}`);
 const KUNTIL = new RegExp(`${KTIME}\\s?까지`);
+const START = /(\d{1,2}):(\d{2})\s?(?:시작|오픈)/;
 const CLOSED = /휴진(?!\s?없)|휴무(?!\s?없)|쉽니다|쉬어요|문을 닫/;
 const OPEN = /진료|영업|운영|문을 열/;
 
@@ -60,9 +65,26 @@ function daysIn(text) {
 function readClause(clause, out) {
   const t = timeOf(clause);
   if (t) {
-    for (const d of daysIn(clause.slice(0, t.end))) out.push({ key: d, value: t.value });
+    const before = daysIn(clause.slice(0, t.end));
+    if (!before.length && !daysIn(clause).length && HOURS_WORD.test(clause) && /\d:\d{2}|시/.test(t.value) && t.value.includes("~") && !t.value.startsWith("~")) {
+      out.push({ key: NO_DAY, value: t.value });
+      return;
+    }
+    for (const d of before) out.push({ key: d, value: t.value });
     const rest = clause.slice(t.end);
-    if (daysIn(rest).length) readClause(rest, out);
+    // "토·일 10:00~19:30(일요일 10:30 시작)": 뒤에 붙은 요일의 시작 시각만 바꾼다
+    const start = rest.match(START);
+    const later = daysIn(rest);
+    if (start && later.length && t.value.includes("~") && !timeOf(rest)) {
+      const value = `${hhmm(start[1], start[2])}~${t.value.split("~")[1]}`;
+      for (const d of later) {
+        const i = out.findIndex((f) => f.key === d && f.value === t.value);
+        if (i >= 0) out.splice(i, 1);
+        out.push({ key: d, value });
+      }
+      return;
+    }
+    if (later.length) readClause(rest, out);
     return;
   }
   const days = daysIn(clause);
@@ -74,24 +96,62 @@ function readClause(clause, out) {
   if (value) for (const d of days) out.push({ key: d, value });
 }
 
-export function factsOf(text) {
+// withSrc: 값마다 찾은 자리의 원문 조각(src)도 함께 돌려준다
+export function factsOf(text, { withSrc = false } = {}) {
   const out = [];
   if (!text) return out;
   // 전화번호는 "02.704.7575", "02 704 7575"도 같은 모양(02-704-7575)으로 맞춰 비교한다
-  for (const m of text.matchAll(/(?<!\d)(0\d{1,2})[-.\s](\d{3,4})[-.\s](\d{4})(?!\d)/g)) out.push({ key: "전화", value: `${m[1]}-${m[2]}-${m[3]}` });
-  for (const m of text.matchAll(/([가-힣]+(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)/g)) {
-    out.push({ key: "주소", value: `${m[1]} ${m[2].replace(/\s+/g, "")}` });
+  for (const m of text.matchAll(/(?<!\d)(0\d{1,2})[-.\s](\d{3,4})[-.\s](\d{4})(?!\d)/g)) out.push({ key: "전화", value: `${m[1]}-${m[2]}-${m[3]}`, src: around(text, m.index, m[0].length) });
+  for (const m of text.matchAll(/([가-힣]+(?:\d+)?(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)/g)) {
+    // "해양로195번길 180"처럼 번길 주소는 도로명에 번길을 붙여 쓴다
+    const [road, num] = [m[1], m[2].replace(/\s+/g, "")];
+    const value = /번길/.test(num) ? num.replace(/^(\d+번길)(\d.*)$/, `${road}$1 $2`) : `${road} ${num}`;
+    out.push({ key: "주소", value, src: around(text, m.index, m[0].length) });
   }
-  for (const clause of text.split(/[,.;·]|\s및\s/)) readClause(clause, out);
+  // "토·일 10:00", "월·수요일"처럼 가운뎃점으로 묶은 요일은 가운뎃점에서 끊기지 않게 "토요일 일 10:00"으로 편다
+  // "수~일 10:00"처럼 월요일로 시작하지 않는 요일 범위도 요일 하나하나로 편다(월~금, 월~토, 월~일은 DAYS가 읽는다)
+  const joined = text
+    .replace(/(?<![가-힣])([화수목금토])(?:요일)?\s?~\s?([수목금토일])(?:요일)?(?=[\s\d(]|$)/g, (all, a, b) => {
+      const [i, j] = [WEEK.indexOf(a), WEEK.indexOf(b)];
+      return j > i ? WEEK.slice(i, j + 1).split("").map((d) => `${d}요일\u200b `).join("") : all;
+    })
+    .replace(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:·|,\s?)(?=[월화수목금토일](?:요일)?(?:[은는에도과및,·\s\d(~)]|$))/g, "$1요일\u200b ");
+  for (const clause of joined.split(/[,.;·]|\s및\s/)) {
+    const before = out.length;
+    readClause(clause, out);
+    // 근거로 보여 줄 때는 편 요일을 원문의 가운뎃점으로 되돌린다
+    for (let i = before; i < out.length; i++) out[i].src = unjoin(clause);
+  }
 
   // 같은 답 안의 중복 제거
   const seen = new Set();
-  return out.filter((f) => {
-    const k = `${f.key}|${f.value}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+  return out
+    .filter((f) => {
+      const k = `${f.key}|${f.value}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .map((f) => (withSrc ? f : { key: f.key, value: f.value }));
+}
+
+// 근거로 보여 줄 때는 편 요일을 원문에 가까운 모양(토·일, 수~일)으로 되돌린다
+function unjoin(clause) {
+  return clause
+    .replace(/((?:[월화수목금토일]요일\u200b )+)([월화수목금토일])(?:요일\u200b ?|(요일))?/g, (all, head, last, suffix) => {
+      const ds = [...(head.match(/[월화수목금토일](?=요일)/g) || []), last];
+      const run = ds.length > 2 && ds.every((d, k) => k === 0 || WEEK.indexOf(d) === WEEK.indexOf(ds[k - 1]) + 1);
+      return `${run ? `${ds[0]}~${last}` : ds.join("·")}${suffix || ""}`;
+    })
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+// 값을 찾은 자리 앞뒤 문장 조각(근거로 화면에 보여 준다)
+function around(text, at, len) {
+  const from = Math.max(0, at - 30);
+  const to = Math.min(text.length, at + len + 20);
+  return `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`;
 }
 
 function clash(a, b) {
@@ -109,20 +169,25 @@ function clash(a, b) {
 export function compareFacts(quotes) {
   const byKey = new Map();
   for (const q of quotes) {
-    for (const f of factsOf(q.text)) {
+    for (const f of factsOf(q.text, { withSrc: true })) {
       if (!byKey.has(f.key)) byKey.set(f.key, new Map());
       const vals = byKey.get(f.key);
-      if (!vals.has(f.value)) vals.set(f.value, new Set());
-      vals.get(f.value).add(q.model);
+      if (!vals.has(f.value)) vals.set(f.value, new Map());
+      const ms = vals.get(f.value);
+      if (!ms.has(q.model)) ms.set(q.model, f.src || "");
     }
   }
-  const order = ["전화", "주소", ...DAYS.map(([d]) => d)];
+  const order = ["전화", "주소", ...DAYS.map(([d]) => d), NO_DAY];
   return [...byKey.entries()]
     .map(([key, vals]) => {
       // 한 AI가 시간까지 말했다면 그 AI의 "문 엶"은 따로 세지 않는다
-      const timed = new Set([...vals.entries()].filter(([v]) => v.includes("~")).flatMap(([, ms]) => [...ms]));
+      const timed = new Set([...vals.entries()].filter(([v]) => v.includes("~")).flatMap(([, ms]) => [...ms.keys()]));
       const values = [...vals.entries()]
-        .map(([value, models]) => ({ value, models: [...models].filter((m) => value !== "문 엶" || !timed.has(m)) }))
+        .map(([value, ms]) => {
+          const models = [...ms.keys()].filter((m) => value !== "문 엶" || !timed.has(m));
+          // proof: AI마다 이 값을 읽어 낸 원문 조각
+          return { value, models, proof: models.map((m) => ({ model: m, text: ms.get(m) })).filter((p) => p.text) };
+        })
         .filter((v) => v.models.length);
       // 엇갈림은 서로 다른 AI 사이에서만 본다
       const conflict = values.some((a, i) =>

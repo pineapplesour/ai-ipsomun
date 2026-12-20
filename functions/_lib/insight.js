@@ -161,7 +161,10 @@ export function buildMarket(results, history, opts = {}) {
     const quoteIn = (a, len) => quoteFor(byModel.get(a.model)?.response_text, e.name, len, othersIn(a));
     const quotes = namedBy.map((a) => ({ model: a.model, text: quoteIn(a) })).filter((q) => q.text);
     // 영업 정보 비교는 조금 더 긴 문단으로 한다
-    const facts = compareFacts(namedBy.map((a) => ({ model: a.model, text: quoteIn(a, 400) })).filter((q) => q.text));
+    // 앱·사이트(예약 앱, 지도 등)는 영업 정보가 없으니 비교하지 않는다. 그 문단의 시간은 다른 병원 이야기다.
+    const facts = isPlatform(displayName(e.name))
+      ? []
+      : compareFacts(namedBy.map((a) => ({ model: a.model, text: quoteIn(a, 400) })).filter((q) => q.text));
     const points = trendOf(id, namedBy.length);
     const fw = fourWeeks.get(id) || { mentions: 0, trials: 0 };
     return {
