@@ -253,3 +253,22 @@ details.fold[open] > summary { margin-bottom: 16px; }
 .more-inner > .card { padding: 20px 0 0; margin: 12px 0 0; border-top: 1px solid var(--grey100); border-radius: 0; }
 .mypages { margin-top: 20px; }
 .mypages > summary { font-size: 17px; font-weight: 700; color: var(--grey900); }
+
+/* 점검표 아래 접힌 묶음 (r10) */
+.groups { margin-top: 20px; border-top: 1px solid var(--grey200); }
+.grp { border-bottom: 1px solid var(--grey200); }
+.grp > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 16px 28px 16px 0; position: relative; min-height: 24px; }
+.grp > summary::-webkit-details-marker { display: none; }
+.grp > summary b { font-size: 17px; color: var(--grey900); }
+.grp > summary .hint { font-size: 14px; color: var(--grey600); }
+.grp > summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--grey500); border-bottom: 2px solid var(--grey500); transform: translateY(-70%) rotate(45deg); transition: transform .15s; }
+.grp[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+.grp-body { padding: 0 0 18px; }
+.grp-body > .subhead:first-child { margin-top: 0; }
+.todo li.extra { display: none; }
+.todo.all li.extra { display: block; }
+.more-todo { margin-top: 8px; }
+.proof-box { grid-column: 1 / -1; margin-top: 6px; font-size: 14px; }
+.proof-box > summary { cursor: pointer; color: var(--blue600); }
+.proof-box .proof { margin: 6px 0 0; }
+.hero p.hero-sub { font-size: 17px; color: var(--grey900); margin: 0 0 10px; } .hero p.hero-sub b { color: #c4302b; font-weight: 700; }

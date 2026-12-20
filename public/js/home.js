@@ -15,8 +15,9 @@ export function renderHome(root) {
   root.innerHTML = html`
     <section class="card hero">
       <h1>손님이 AI에게 <em>"우리 동네 ○○ 추천해 줘"</em>라고 물으면, 우리 가게가 나올까요?</h1>
+      <p class="hero-sub">나오더라도 <b>AI마다 우리 가게 영업시간·전화·주소를 다르게 말하고 있을 수 있어요.</b></p>
       <p>ChatGPT, 네이버 AI 브리핑 같은 AI 6곳에 매주 같은 질문을 하고 답을 모으는 GenRank.com 자료로,
-      우리 동네·우리 업종에서 AI가 어느 가게를 꼽는지, 우리 가게를 뭐라고 소개하는지, 어떤 사이트를 읽고 답했는지 보여 드려요.</p>
+      AI끼리 엇갈린 우리 가게 정보와 그 정보를 AI가 어디서 읽었는지 찾아, 이번 주 고칠 곳을 골라 드려요.</p>
 
       <form id="pick" autocomplete="off">
         <div class="field">
@@ -46,7 +47,7 @@ export function renderHome(root) {
       <p class="lead">매주 월요일 5분이면 돼요.</p>
       <ol class="steps">
         <li><span class="n">1</span><div><b>AI 6곳의 이번 주 답을 봐요</b><span>"마포 소아과 추천해 줘"에 AI마다 어떤 곳을 꼽았는지, 몇 곳이 같은 가게를 꼽았는지 보여요.</span></div></li>
-        <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI가 우리 가게를 소개한 실제 문장, 지난 8주 동안의 변화가 나와요.</span></div></li>
+        <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI마다 다르게 말한 영업시간·전화·주소와 그 문장, 지난 8주 동안의 변화가 나와요.</span></div></li>
         <li><span class="n">3</span><div><b>이번 주 할 일을 챙겨요</b><span>우리 가게를 빠뜨린 AI가 읽은 사이트(네이버 플레이스, 블로그, 업종 정보 사이트…)를 열어 우리 가게 정보부터 확인해요.</span></div></li>
       </ol>
     </section>
@@ -76,13 +77,13 @@ async function showPreview(box) {
   const s = m.summary;
   const clash = m.shops.find((x) => x.factClash?.length && !x.platform);
   const clashFact = clash?.facts.find((f) => f.conflict);
-  const lines = [
-    html`AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳 가운데 ${s.answered}곳 모두 꼽은 곳은 ${s.agreedByAll.length}곳`,
-    html`한 AI만 꼽은 곳은 ${s.namedByOne}곳`,
-  ];
+  const clashCount = m.shops.filter((x) => x.factClash?.length && !x.platform).length;
+  const lines = [];
   if (clashFact) {
-    lines.push(html`${clash.name}의 ${clashFact.key} 정보를 AI마다 다르게 말함: ${clashFact.values.map((v) => factText(v.value)).join(" / ")}`);
+    lines.push(html`<b>${clash.name}</b>의 ${clashFact.key} 정보를 AI마다 다르게 말함: ${clashFact.values.map((v) => `${factText(v.value)}(${v.models.length}곳)`).join(" / ")}`);
+    lines.push(html`이 동네에서 영업 정보가 AI끼리 엇갈린 가게 ${clashCount}곳`);
   }
+  lines.push(html`AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳 가운데 ${s.answered}곳 모두 꼽은 곳은 ${s.agreedByAll.length}곳, 한 AI만 꼽은 곳은 ${s.namedByOne}곳`);
   box.innerHTML = html`
     <p class="pq">이번 주 "${m.question.text}" 결과 미리보기</p>
     <ul>${lines.map((l) => raw(`<li>${l}</li>`))}</ul>

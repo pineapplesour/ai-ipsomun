@@ -2,7 +2,8 @@
 import { go, readParams, api } from "./app.js";
 import { html, raw, esc, weekLabel, dateTime, toast } from "./ui.js";
 import { downloadIcs } from "./ics.js";
-import { meCard, absentCard, recordMyWeek } from "./mycheck.js";
+import { meCard, absentCard } from "./mycheck.js";
+import { recordMyWeek } from "./mylog.js";
 
 const GENRANK = "https://www.genrank.com";
 
@@ -88,7 +89,7 @@ export function renderMarket(root, m, { me }) {
 
     ${me ? raw(mine ? meCard(m, mine, modelName) : absentCard(m, modelName)) : ""}
     ${raw(pickerCard(m, named, me))}
-    ${raw(me ? moreAll(m, modelName, named, mine) : answersCard(m, modelName, mine, true) + consensusCard(m, named, mine, true) + gatewaysCard(m, modelName, true))}
+    ${raw(moreAll(m, modelName, named, mine))}
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. 같은 질문에 AI 6곳이 이번 주에 한 답을 모아 보여 줄 뿐이에요.</p>
@@ -109,11 +110,15 @@ function fold({ id = "", cls = "", title, lead, body, open }) {
   return html`<details class="card fold ${cls}" ${id ? raw(`id="${id}"`) : ""}><summary><h2>${title}</h2><p class="lead">${raw(lead)}</p></summary>${raw(body)}</details>`;
 }
 
-// 우리 가게 점검표를 본 뒤에는 동네 전체 결과 세 장을 "더 보기" 하나로 묶는다
+// 동네 전체 결과 세 장은 "더 보기" 하나로 묶어 접어 둔다. 화면의 주인공은 우리 가게 고르기와 점검표다.
 function moreAll(m, modelName, named, mine) {
   const inner = answersCard(m, modelName, mine, true) + consensusCard(m, named, mine, true) + gatewaysCard(m, modelName, true);
+  const s = m.summary;
+  const line = s.answered
+    ? html`이번 주 AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳, 모두 같이 꼽은 곳 ${s.agreedByAll.length}곳, 한 AI만 꼽은 곳 ${s.namedByOne}곳`
+    : "이번 주에는 AI 답을 받지 못했어요";
   return html`<details class="card fold more-all" id="more-all"><summary><h2>이 동네 전체 결과 더 보기</h2>
-    <p class="lead">AI별로 꼽은 가게, 여러 AI가 함께 꼽은 가게, AI가 답하기 전에 읽은 곳</p></summary>
+    <p class="lead">${line}. AI별로 꼽은 가게, 여러 AI가 함께 꼽은 가게, AI가 답하기 전에 읽은 곳을 볼 수 있어요.</p></summary>
     <div class="more-inner">${raw(inner)}</div></details>`;
 }
 
@@ -230,6 +235,20 @@ function bind(root, m, mine) {
   });
 
   const recordWeek = () => recordMyWeek(m, mine, params.me);
+
+  root.querySelector("[data-act=more-todo]")?.addEventListener("click", (e) => {
+    root.querySelector(".todo")?.classList.add("all");
+    e.currentTarget.remove();
+  });
+  root.querySelectorAll("[data-open]").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const box = document.getElementById(a.dataset.open);
+      if (!box) return;
+      box.open = true;
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+    }),
+  );
 
   const todo = root.querySelector(".todo");
   todo?.addEventListener("change", (e) => {

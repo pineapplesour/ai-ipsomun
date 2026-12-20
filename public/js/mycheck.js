@@ -1,5 +1,7 @@
-// 우리 가게 점검표: 꼽은 AI, 소개 문장, 엇갈린 영업 정보, 특징 말, 8주 변화, 이번 주 할 일, 내 점검 기록
-import { html, raw, weekLabel, shortDate, josa, esc, factText } from "./ui.js";
+// 우리 가게 점검표: 위에는 꼽은 AI·지난주 변화·이번 주 할 일만, 나머지는 접힌 묶음으로
+import { html, raw, weekLabel, shortDate, josa, factText } from "./ui.js";
+import { factsBlock, draftBlock, traitsBlock } from "./myfacts.js";
+import { lastCheck, myLog, weeksBars, checkKey, loadChecks } from "./mylog.js";
 
 export function meCard(m, shop, modelName) {
   const okModels = m.answers.filter((a) => a.ok).map((a) => a.model);
@@ -16,10 +18,7 @@ export function meCard(m, shop, modelName) {
   });
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
-    ? shop.quotes.slice(0, 1).map(quoteHtml).join("") +
-      (shop.quotes.length > 1
-        ? html`<details class="pages-more flush"><summary>다른 AI ${shop.quotes.length - 1}곳의 소개 더 보기</summary>${raw(shop.quotes.slice(1).map(quoteHtml).join(""))}</details>`
-        : "")
+    ? shop.quotes.map(quoteHtml).join("")
     : html`<p class="meta">${n ? "AI가 이름만 대고 따로 설명하지는 않았어요." : "이번 주에는 우리 가게를 소개한 문장이 없어요."}</p>`;
 
   const nameOf = (id) => m.shops.find((x) => x.id === id)?.name || "";
@@ -28,103 +27,53 @@ export function meCard(m, shop, modelName) {
     .join("");
   const fw = shop.trials4w ? html`GenRank.com의 최근 4주 집계로는 AI 답 ${shop.trials4w}번 가운데 ${shop.mentions4w}번 이름이 나왔어요.` : "";
 
+  const facts = factsBlock(shop, modelName, m.me.factGaps) + draftBlock(m, shop);
+  const factHint = shop.factClash.length
+    ? html`<span class="badge down">${shop.factClash.join(", ")} AI마다 달라요</span>`
+    : shop.facts?.length
+      ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
+      : "";
+  const counted = (shop.trend || []).filter((p) => p.count > 0).length;
+  const trendHint = shop.trend?.length ? html`최근 ${shop.trend.length}주 중 ${counted}주 꼽힘` : "기록 없음";
+  const pages = m.me.myPages.length
+    ? html`<ul class="plain">${m.me.myPages.map((p) => raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a> <span class="by">${p.domain}</span></li>`))}</ul>`
+    : html`<p class="meta">이번 주 AI가 읽은 페이지 가운데 제목에 우리 가게 이름이 든 페이지는 없었어요.</p>`;
+  const log = myLog(m, shop.slug);
+
   return html`
     <section class="card me" id="me">
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
       <p class="big">${raw(big)}</p>
       <div class="ai-row">${pills.map(raw)}</div>
-      ${shop.factClash.length ? raw(html`<p class="notice warn">AI끼리 우리 가게 <b>${shop.factClash.join(", ")}</b> 정보를 서로 다르게 말하고 있어요. 아래 "AI가 말한 우리 가게 정보"를 확인해 주세요.</p>`) : ""}
+      ${shop.factClash.length ? raw(html`<p class="notice warn">AI끼리 우리 가게 <b>${shop.factClash.join(", ")}</b> 정보를 서로 다르게 말하고 있어요. <a href="#facts" data-open="facts">어떻게 다른지 보기</a></p>`) : ""}
       ${raw(movedLine(m.me.moved, modelName))}
       ${raw(lastCheck(m, shop))}
 
       <h3 class="subhead" id="todo">이번 주 할 일</h3>
       <p class="meta">${m.me.missing.length
-        ? "우리 가게를 빠뜨린 AI가 이번 주 답하기 전에 읽은 곳이에요. 여기에 우리 가게 정보가 없다고 해서 그것만이 이유라고 단정할 수는 없지만, 사장님이 직접 고칠 수 있는 곳부터 골랐어요."
+        ? "우리 가게를 빠뜨린 AI가 이번 주 답하기 전에 읽은 곳 가운데 사장님이 직접 고칠 수 있는 곳부터 골랐어요. 여기에 정보가 없다는 것만이 빠진 이유라고 단정할 수는 없어요."
         : "이번 주에는 모든 AI가 우리 가게를 꼽았어요. 지금 정보가 계속 맞게 남도록 AI가 많이 읽는 곳을 확인해요."}</p>
       ${raw(todoList(m, m.me.todo, modelName, shop.slug))}
 
-      ${raw(factsBlock(shop, modelName, m.me.factGaps))}
-
-      ${raw(draftBlock(m, shop))}
-
-      <h3 class="subhead">AI가 우리 가게를 소개한 말</h3>
-      ${raw(quotes)}
-
-
-      ${raw(traitsBlock(m.me.traits, true))}
-
-      <h3 class="subhead">주별로 우리 가게를 꼽은 AI 수</h3>
-      ${raw(weeksBars(shop.trend, m.week.start, m.models.length))}
-      <p class="meta">${raw(fw)}</p>
-
-      ${rivals ? raw(html`<h3 class="subhead">우리 가게를 빠뜨린 AI가 대신 꼽은 곳</h3><div class="rivals">${raw(rivals)}</div><p class="meta">숫자는 우리 가게를 빠뜨린 AI 가운데 그 가게를 꼽은 곳의 수예요.</p>`) : ""}
-
-      ${raw(
-        m.me.myPages.length
-          ? html`<details class="pages-more flush mypages"><summary>AI가 읽은 우리 가게 페이지 ${m.me.myPages.length}쪽</summary><ul class="plain">${m.me.myPages.map((p) => raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a> <span class="by">${p.domain}</span></li>`))}</ul></details>`
-          : html`<h3 class="subhead">AI가 읽은 우리 가게 페이지</h3><p class="meta">이번 주 AI가 읽은 페이지 가운데 제목에 우리 가게 이름이 든 페이지는 없었어요.</p>`,
-      )}
-
-      ${raw(myLog(m, shop.slug))}
+      <div class="groups">
+        ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: shop.factClash.length > 0 }))}
+        ${raw(group({ title: "AI가 우리 가게를 소개한 말", hint: shop.quotes.length ? `AI ${shop.quotes.length}곳의 문장` : "소개 문장 없음", body: quotes + traitsBlock(m.me.traits, true) }))}
+        ${raw(group({ title: "주별 변화와 대신 꼽힌 곳", hint: trendHint, body:
+          weeksBars(shop.trend, m.week.start, m.models.length) + (fw ? html`<p class="meta">${raw(fw)}</p>` : "") +
+          (rivals ? html`<h3 class="subhead">우리 가게를 빠뜨린 AI가 대신 꼽은 곳</h3><div class="rivals">${raw(rivals)}</div><p class="meta">숫자는 우리 가게를 빠뜨린 AI 가운데 그 가게를 꼽은 곳의 수예요.</p>` : "") }))}
+        ${raw(group({ title: "AI가 읽은 우리 가게 페이지", hint: `${m.me.myPages.length}쪽`, body: pages }))}
+        ${log ? raw(group({ title: "내 점검 기록", hint: "이 기기에만 저장", body: log })) : ""}
+      </div>
       ${raw(againButtons())}
     </section>`;
 }
 
-// AI가 말한 우리 가게 정보(전화, 주소, 요일별 시간). 엇갈린 항목을 먼저 보여 준다.
-function factsBlock(shop, modelName, gaps) {
-  const silent = gaps?.silent?.length
-    ? html`<p class="meta">전화·주소·영업시간을 하나도 말하지 않은 AI: ${gaps.silent.map((x) => modelName[x]).join(", ")}</p>`
-    : "";
-  if (!shop.facts?.length) {
-    if (!shop.namedBy.length) return "";
-    return html`<h3 class="subhead">AI가 말한 우리 가게 정보</h3>
-      <p class="notice info">이번 주 우리 가게를 꼽은 AI ${shop.namedBy.length}곳 모두 전화번호, 주소, 영업시간을 말하지 않았어요. 이름만으로는 손님이 언제 어디로 가야 할지 알기 어려워요.</p>`;
-  }
-  const rows = shop.facts.map(
-    (f) => html`<li class="${f.conflict ? "clash" : ""}">
-      <span class="fk">${f.key}${f.conflict ? raw(`<span class="badge down">AI마다 달라요</span>`) : ""}</span>
-      <span class="fv">${raw(f.values.map((v) => html`<span><b>${factText(v.value)}</b> <span class="by">${v.models.map((x) => modelName[x]).join(", ")}</span></span>`).join(""))}</span>
-    </li>`,
-  );
-  return html`<h3 class="subhead">AI가 말한 우리 가게 정보</h3>
-    <ul class="facts">${raw(rows.join(""))}</ul>
-    ${raw(silent)}
-    <p class="meta">AI 답 원문에서 전화번호, 주소, 요일별 시간을 자동으로 뽑아 모았어요. 뽑는 과정에서 틀릴 수 있으니 위 "이번 주 할 일"의 원문 페이지와 함께 확인해 주세요.</p>`;
-}
-
-// 소개 글 채울 칸: 엇갈린 정보와 다른 가게 소개에만 있던 말을 사장님이 사실대로 채울 빈칸으로 만든다
-function draftBlock(m, shop) {
-  const clashes = (shop.facts || []).filter((f) => f.conflict).map((f) => f.key);
-  const words = (m.me.traits?.missing || []).map((t) => t.word);
-  const gaps = m.me.factGaps || {};
-  const fill = [];
-  if (gaps.hours && !clashes.length) fill.push("- 영업시간: 평일 __:__ ~ __:__ / 토 __:__ ~ __:__ / 일 __:__ ~ __:__ (쉬는 요일 적기)");
-  if (gaps.phone && shop.namedBy.length) fill.push("- 전화: (번호)");
-  if (!clashes.length && !words.length && !fill.length) return "";
-  const lines = [`${shop.name} (${m.region?.label || ""} ${m.leaf?.name || ""})`.trim()];
-  for (const k of clashes) lines.push(`- ${k}: ${/^(전화|주소)$/.test(k) ? "(정확한 값)" : "__:__ ~ __:__ (쉬는 날이면 '휴무')"}`);
-  lines.push(...fill);
-  for (const w of words) lines.push(`- ${w}: (해당하면 사실대로 한 줄, 아니면 이 줄 지우기)`);
-  const text = lines.join("\n");
-  return html`<h3 class="subhead">소개 글에 채울 칸</h3>
-    <p class="meta">AI끼리 엇갈리거나 AI 답에 빠진 정보, AI가 다른 가게를 소개할 때만 쓴 말을 빈칸으로 모았어요. 사실대로 채워 네이버 플레이스·홈페이지 소개 글에 붙여 넣으세요.</p>
-    <pre class="draft" id="draft">${text}</pre>
-    <button class="btn secondary small" type="button" data-act="copy-draft">빈칸 목록 복사</button>`;
-}
-
-// AI가 다른 가게를 소개할 때 자주 쓴 말
-function traitsBlock(traits, forMe) {
-  if (!traits?.missing?.length) return "";
-  const chips = traits.missing
-    .map(
-      (t) => html`<details class="trait"><summary class="chip">${t.word} <b>${t.shops}곳</b></summary>
-        ${raw(t.examples.map((e) => html`<p class="proof"><b>${e.shop}</b> · "${e.text}"</p>`).join(""))}</details>`,
-    )
-    .join("");
-  return html`
-    <h3 class="subhead">${forMe ? "다른 가게 소개에는 있고 우리 가게 소개에는 없는 말" : "AI가 이 동네 가게를 소개할 때 자주 쓴 말"}</h3>
-    <div class="rivals">${raw(chips)}</div>
-    <p class="meta">말을 누르면 AI가 실제로 쓴 문장이 보여요. 이번 주 AI 답에서 가게를 소개한 문장을 모아 센 말이에요. 우리 가게에도 맞는 내용이라면 네이버 플레이스·홈페이지 소개 글에 분명히 적어 두세요. 사실이 아닌 내용은 적지 않아요.</p>`;
+// 점검표 아래쪽 묶음: 제목과 한 줄 요약만 보이고 눌러야 펼친다(휴대폰에서 길지 않게)
+function group({ id = "", title, hint = "", body, open = false }) {
+  if (!body) return "";
+  return html`<details class="grp" ${id ? raw(`id="${id}"`) : ""} ${open ? raw("open") : ""}>
+    <summary><b>${title}</b><span class="hint">${raw(hint)}</span></summary>
+    <div class="grp-body">${raw(body)}</div></details>`;
 }
 
 // 지난주와 비교해 우리 가게를 새로 꼽은 AI, 빠뜨린 AI
@@ -139,26 +88,6 @@ function movedLine(moved, modelName) {
   return html`<p class="moved">${raw(head)}지난주(${shortDate(moved.week)} 주)보다 · ${raw(parts.join(" · "))}</p>`;
 }
 
-// 지난주에 체크해 둔 할 일과 이번 주 변화를 나란히 보여 준다
-function lastCheck(m, shop) {
-  const prefix = `todo:${m.question.slug}:${shop.slug}:`;
-  let best = null;
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith(prefix)) continue;
-      const week = k.slice(prefix.length);
-      if (week >= m.week.start) continue;
-      if (!best || week > best.week) best = { week, done: Object.values(JSON.parse(localStorage.getItem(k) || "{}")).filter(Boolean).length };
-    }
-  } catch {
-    return "";
-  }
-  if (!best) return "";
-  const then = shop.trend?.find((p) => p.week === best.week)?.count;
-  const change = then === undefined ? "" : ` · 그 주 AI ${then}곳 → 이번 주 ${shop.namedBy.length}곳`;
-  return html`<p class="notice info">지난 점검(${shortDate(best.week)} 주): 할 일 ${best.done}개 체크${change}</p>`;
-}
 
 export function absentCard(m, modelName) {
   const todo = m.me?.todo || [];
@@ -204,38 +133,8 @@ function exampleBlock(m, modelName) {
     ${raw(top.quotes.slice(0, 2).map((q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`).join(""))}`;
 }
 
-// 이 기기에 남기는 "내가 한 일 → AI 반응" 주별 기록
-function logKey(m, meKey) {
-  return `log:${m.question.slug}:${meKey}`;
-}
 
-export function saveLog(m, meKey, entry) {
-  try {
-    const all = JSON.parse(localStorage.getItem(logKey(m, meKey)) || "{}");
-    all[m.week.start] = { ...(all[m.week.start] || {}), ...entry };
-    localStorage.setItem(logKey(m, meKey), JSON.stringify(all));
-  } catch {
-    /* 저장 못 하면 기록 없이 진행 */
-  }
-}
 
-function myLog(m, meKey) {
-  let all = {};
-  try {
-    all = JSON.parse(localStorage.getItem(logKey(m, meKey)) || "{}");
-  } catch {
-    return "";
-  }
-  const weeks = Object.keys(all).sort().reverse();
-  if (!weeks.length) return "";
-  const rows = weeks.map((w) => {
-    const e = all[w];
-    const done = e.done?.length ? `한 일: ${e.done.join(", ")}` : "체크한 할 일 없음";
-    return html`<li><span class="name">${shortDate(w)} 주 · AI ${e.ai ?? "-"}곳</span><span class="sub">${done}</span></li>`;
-  });
-  return html`<h3 class="subhead">내 점검 기록</h3><ul class="rows log">${raw(rows.join(""))}</ul>
-    <p class="meta">이 기기에만 저장돼요. 할 일을 한 주와 그 뒤 AI 수를 나란히 볼 수 있어요.</p>`;
-}
 
 function todoList(m, todo, modelName, meKey) {
   if (!todo.length) return html`<p class="meta">이번 주 답에는 출처가 달리지 않아 할 일을 고르지 못했어요.</p>`;
@@ -250,7 +149,7 @@ function todoList(m, todo, modelName, meKey) {
       rivalNote
         ? html`AI가 읽은 이 종류 페이지 ${t.pageCount}쪽 가운데 ${t.rivalPageCount}쪽은 다른 가게 이름이 제목에 든 페이지였어요.`
         : html`이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}`;
-    return raw(html`<li class="${store[i] ? "done" : ""}">
+    return raw(html`<li class="${store[i] ? "done" : ""} ${i >= 3 ? "extra" : ""}">
       <label><input type="checkbox" data-i="${i}" ${store[i] ? raw("checked") : ""}>
         <span><span class="t">${t.label} 확인하기</span><span class="w">${evidence}</span></span>
       </label>
@@ -261,7 +160,7 @@ function todoList(m, todo, modelName, meKey) {
         ${t.pages.length ? raw(html`<ul class="pages flush">${t.pages.map(pageLi)}</ul>`) : ""}
       </details>
     </li>`);
-  })}</ul>`;
+  })}</ul>${todo.length > 3 ? raw(html`<button class="chip more-todo" type="button" data-act="more-todo">할 일 ${todo.length - 3}개 더 보기</button>`) : ""}`;
 }
 
 function againButtons() {
@@ -271,39 +170,7 @@ function againButtons() {
   </div>`;
 }
 
-export function weeksBars(trend, thisWeek, total) {
-  if (!trend?.length) return `<p class="meta">GenRank.com에 이 가게의 주별 기록이 아직 없어요. 이번 주부터 쌓여요.</p>`;
-  const cols = trend
-    .map((p) => {
-      const h = Math.max(3, Math.round((p.count / total) * 40));
-      const cls = p.week === thisWeek ? "now" : p.count === 0 ? "zero" : "";
-      return `<span class="wk ${cls}"><small>${p.count}</small><i style="height:${h}px"></i><em>${esc(shortDate(p.week).replace(/^\d+\//, (x) => x))}</em></span>`;
-    })
-    .join("");
-  return html`<div class="weeks" role="img" aria-label="${trend.map((p) => `${shortDate(p.week)} 주 ${p.count}곳`).join(", ")}">${raw(cols)}</div>
-    <p class="meta">막대 위 숫자는 그 주에 우리 가게를 꼽은 AI 수(최대 ${total}곳), 아래는 측정 주예요.</p>`;
-}
 
-// ---------- 동작 ----------
 
-function checkKey(m, meKey) {
-  return `todo:${m.question.slug}:${meKey}:${m.week.start}`;
-}
 
-export function loadChecks(m, meKey) {
-  try {
-    return JSON.parse(localStorage.getItem(checkKey(m, meKey)) || "{}");
-  } catch {
-    return {};
-  }
-}
 
-// 내 점검 기록: 이번 주 AI 수와 체크한 할 일을 이 기기에 남긴다
-export function recordMyWeek(m, mine, meParam) {
-  const meKey = mine ? mine.slug : meParam === "none" ? "none" : null;
-  if (!meKey || !m.me) return;
-  const checks = loadChecks(m, meKey);
-  const done = (m.me.todo || []).filter((_, i) => checks[i]).map((t) => t.label);
-  const ai = mine ? mine.namedBy.length : m.found ? m.found.answers.length : undefined;
-  saveLog(m, meKey, { ai, done });
-}
