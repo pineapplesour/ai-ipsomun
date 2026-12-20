@@ -30,6 +30,9 @@ const CRANGE = /(\d{1,2}):(\d{2})\s?부터\s?(\d{1,2}):(\d{2})/;
 const CUNTIL = /(?<![\d:~\-–])(\d{1,2}):(\d{2})\s?까지/;
 // "주말 진료 정보 확인 필요"처럼 연다고 말한 게 아닌 문장
 const UNSURE = /확인\s?(?:이\s?)?필요|확인해\s?(?:보|주)|여부|불확실|알\s?수\s?없/;
+// "토요일 오전에 진료받을 곳을 찾는다면", "주말 진료를 염두에 둘 때", "평일 진료 시"처럼
+// 조건·가정·추천으로 말한 문장은 그 가게가 연다고 단정한 게 아니라서 '문 엶'으로 읽지 않는다(시간 값은 그대로 읽는다)
+const IFSAY = /찾는다면|찾으면|찾을\s?때|둘\s?때|두고\s?있다면|(?:진료|영업|운영|방문)\s?시(?![간각])|원하면|원한다면|원할\s?때|필요하면|필요할\s?때|필요한\s?경우|가야\s?한다면|급할\s?때|(?:이)?라면(?=\s|$)|싶다면|경우에는?|후보/;
 const START = /(\d{1,2}):(\d{2})\s?(?:시작|오픈)/;
 const CLOSED = /휴진(?!\s?없)|휴무(?!\s?없)|쉽니다|쉬어요|문을 닫/;
 const OPEN = /진료|영업|운영|문을 열/;
@@ -99,8 +102,11 @@ function readClause(clause, out) {
     if (later.length) readClause(rest, out);
     return;
   }
-  const days = daysIn(clause);
+  // "밤이나 주말에 아플 때"처럼 '~에 ~때' 조건 구절 속 요일은 연다는 말이 아니라서 빼고 읽는다
+  const said = clause.replace(/[가-힣]+에\s?(?:[가-힣]+\s?){0,3}?때(?=\s|$)/g, " ");
+  const days = daysIn(said);
   if (!days.length || UNSURE.test(clause)) return;
+  if (IFSAY.test(clause) && !CLOSED.test(clause) && !/연중무휴|365일/.test(clause)) return;
   let value = null;
   if (/연중무휴|365일/.test(clause)) value = "문 엶";
   else if (CLOSED.test(clause)) value = "쉼";
