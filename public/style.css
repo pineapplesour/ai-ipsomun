@@ -272,3 +272,8 @@ details.fold[open] > summary { margin-bottom: 16px; }
 .proof-box > summary { cursor: pointer; color: var(--blue600); }
 .proof-box .proof { margin: 6px 0 0; }
 .hero p.hero-sub { font-size: 17px; color: var(--grey900); margin: 0 0 10px; } .hero p.hero-sub b { color: #c4302b; font-weight: 700; }
+.find-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.find-row .chip.none { height: 52px; padding: 0 14px; margin: 0; }
+.list .list-sep { flex-basis: 100%; margin: 6px 0 0; }
+.chip b { color: var(--blue600); font-weight: 700; margin-left: 2px; }
+.picker .chip.none[aria-pressed="true"] { background: var(--blue500); color: #fff; border-color: var(--blue500); }

@@ -65,23 +65,42 @@ export function renderHome(root) {
   showPreview(root.querySelector("#preview"));
 }
 
-// 첫 화면 미리보기: 첫 예시의 이번 주 실제 결과를 몇 줄로 보여 준다
+// 첫 화면 미리보기: 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 예시를 골라 실제 결과를 몇 줄로 보여 준다.
+// 엇갈린 곳이 하나도 없으면 첫 예시를 보여 주고 "같은 정보를 말했다"고 적는다(응답은 서버에 저장돼 있어 다시 부르지 않는다).
 async function showPreview(box) {
-  const ex = EXAMPLES[0];
-  let m;
-  try {
-    m = await api(`/api/market?region=${ex.region}&leaf=${ex.leaf}`);
-  } catch {
-    return; // 미리보기는 없어도 쓰는 데 지장이 없다
+  let first = null;
+  let pick = null;
+  for (const ex of EXAMPLES) {
+    let m;
+    try {
+      m = await api(`/api/market?region=${ex.region}&leaf=${ex.leaf}`);
+    } catch {
+      continue; // 미리보기는 없어도 쓰는 데 지장이 없다
+    }
+    first ||= { ex, m };
+    if (m.shops.some((x) => x.factClash?.length && !x.platform)) {
+      pick = { ex, m };
+      break;
+    }
   }
+  pick ||= first;
+  if (!pick) return;
+  const { ex, m } = pick;
   const s = m.summary;
-  const clash = m.shops.find((x) => x.factClash?.length && !x.platform);
+  const clashShops = m.shops.filter((x) => x.factClash?.length && !x.platform);
+  const clash = clashShops[0];
   const clashFact = clash?.facts.find((f) => f.conflict);
-  const clashCount = m.shops.filter((x) => x.factClash?.length && !x.platform).length;
   const lines = [];
   if (clashFact) {
     lines.push(html`<b>${clash.name}</b>의 ${clashFact.key} 정보를 AI마다 다르게 말함: ${clashFact.values.map((v) => `${factText(v.value)}(${v.models.length}곳)`).join(" / ")}`);
-    lines.push(html`이 동네에서 영업 정보가 AI끼리 엇갈린 가게 ${clashCount}곳`);
+    lines.push(html`이 동네에서 영업 정보가 AI끼리 엇갈린 가게 ${clashShops.length}곳`);
+  } else {
+    // 엇갈림이 없는 주에는 "AI 누구도 영업시간을 말하지 않은 가게"를 보여 준다
+    const HOURS = /요일|평일|주말|매일|공휴일|영업시간/;
+    const named = m.shops.filter((x) => x.namedBy.length && !x.platform);
+    const silent = named.filter((x) => !(x.facts || []).some((f) => HOURS.test(f.key)));
+    lines.push(html`이번 주 예시 네 동네에서는 AI끼리 영업 정보가 엇갈린 가게가 없었어요`);
+    if (named.length) lines.push(html`이 동네에서 AI가 꼽은 가게 ${named.length}곳 가운데 <b>${silent.length}곳</b>은 AI 누구도 영업시간을 말하지 않았어요`);
   }
   lines.push(html`AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳 가운데 ${s.answered}곳 모두 꼽은 곳은 ${s.agreedByAll.length}곳, 한 AI만 꼽은 곳은 ${s.namedByOne}곳`);
   box.innerHTML = html`

@@ -125,13 +125,18 @@ function moreAll(m, modelName, named, mine) {
 function pickerCard(m, named, me) {
   const others = m.shops.filter((s) => s.namedBy.length === 0 && s.mentions4w > 0);
   const chip = (s) =>
-    html`<button class="chip" type="button" data-me="${s.slug}" aria-pressed="${String(me === s.slug || me === s.id)}">${s.name}</button>`;
+    html`<button class="chip" type="button" data-me="${s.slug}" aria-pressed="${String(me === s.slug || me === s.id)}">${s.name}${s.namedBy.length ? raw(html` <b>${s.namedBy.length}</b>`) : ""}</button>`;
+  // 꼽은 AI 수가 많은 순서(서버가 이미 그 순서로 준다). 숫자는 이번 주 그 가게를 꼽은 AI 수.
   const body = html`
-      <input class="input" id="shop-filter" placeholder="가게 이름으로 찾기" aria-label="가게 이름으로 찾기">
+      <div class="find-row">
+        <input class="input" id="shop-filter" placeholder="가게 이름으로 찾기" aria-label="가게 이름으로 찾기">
+        <button class="chip none" type="button" data-me="none" aria-pressed="${String(me === "none")}">목록에 없어요</button>
+      </div>
+      <p class="meta">이번 주 꼽은 AI가 많은 순서예요. 숫자는 꼽은 AI 수예요.</p>
       <div class="list" id="shop-list">
         ${named.map((s) => raw(chip(s)))}
+        ${others.length ? raw(html`<p class="meta list-sep">지난 4주에만 나온 곳</p>`) : ""}
         ${others.map((s) => raw(chip(s)))}
-        <button class="chip none" type="button" data-me="none" aria-pressed="${String(me === "none")}">목록에 없어요</button>
       </div>`;
   const lead = `이번 주 AI 답에 이름이 나온 곳 ${named.length}곳${others.length ? `, 지난 4주에만 나온 곳 ${others.length}곳` : ""}이에요.`;
   return fold({ id: "picker", cls: "picker", title: me ? "다른 가게로 바꿔 보기" : "우리 가게를 골라 주세요", lead, body, open: !me });

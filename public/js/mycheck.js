@@ -93,6 +93,11 @@ export function absentCard(m, modelName) {
   const todo = m.me?.todo || [];
   const f = m.found;
   let findResult = "";
+  const readPages = f?.pages?.length
+    ? html`<h3 class="subhead">AI가 읽었지만 꼽지 않은 우리 가게 페이지</h3>
+      <p class="meta">이번 주 AI가 답하기 전에 읽은 페이지 가운데 제목에 "${f.name}"이(가) 든 페이지예요. 읽고도 답에 넣지 않았다면, 이 페이지에 위치·진료(영업) 시간·특징이 한눈에 보이는지부터 확인해 보세요.</p>
+      <ul class="plain">${f.pages.map((p) => raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a> <span class="by">${p.domain} · ${p.models.map((x) => modelName[x] || x).join(", ")}</span></li>`))}</ul>`
+    : "";
   if (f) {
     if (f.entity) {
       findResult = html`<p class="notice info">"${f.name}"와(과) 비슷한 이름이 목록에 있어요. <button class="chip" type="button" data-me="${f.entity.slug}">${f.entity.name} 점검하기</button></p>`;
@@ -114,6 +119,7 @@ export function absentCard(m, modelName) {
         <button class="btn small" type="submit">AI 답 원문에서 찾기</button>
       </form>
       ${raw(findResult)}
+      ${raw(readPages)}
       ${raw(exampleBlock(m, modelName))}
       ${raw(traitsBlock(m.me?.traits, false))}
       <h3 class="subhead">이번 주 할 일</h3>
@@ -157,7 +163,8 @@ function todoList(m, todo, modelName, meKey) {
         <p class="d">${t.text}</p>
         ${t.values?.length ? raw(html`<ul class="said">${t.values.map((v) => raw(html`<li><b>${v.key}</b> ${v.said.map((x) => `${factText(x.value)} (${x.models.join(", ")})`).join(" / ")}</li>`))}</ul>`) : ""}
         ${rivalNote ? raw(html`<p class="w">이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}</p>`) : ""}
-        ${t.pages.length ? raw(html`<ul class="pages flush">${t.pages.map(pageLi)}</ul>`) : ""}
+        ${t.pages.length ? raw(html`<ul class="pages flush">${pageLi(t.pages[0])}</ul>`) : ""}
+        ${t.pages.length > 1 ? raw(html`<details class="pages-more flush"><summary>같은 종류 페이지 ${t.pages.length - 1}쪽 더</summary><ul class="pages flush">${t.pages.slice(1).map(pageLi)}</ul></details>`) : ""}
       </details>
     </li>`);
   })}</ul>${todo.length > 3 ? raw(html`<button class="chip more-todo" type="button" data-act="more-todo">할 일 ${todo.length - 3}개 더 보기</button>`) : ""}`;

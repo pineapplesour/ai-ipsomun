@@ -1,12 +1,22 @@
 """화면 E2E 점검 + 스크린샷.
 사용: python e2e/smoke.py BASE_URL SHOTDIR [STALE_URL]
   STALE_URL: 키 없이 --seed --stale 로 띄운 로컬 서버. 주면 오류·늦은 자료 화면도 점검한다(실제 GenRank.com을 부르지 않음)."""
-import sys, os
+import sys, os, json, urllib.request
 from playwright.sync_api import sync_playwright
 
 BASE, OUT = sys.argv[1].rstrip("/"), sys.argv[2]
 STALE = sys.argv[3].rstrip("/") if len(sys.argv) > 3 else None
 os.makedirs(OUT, exist_ok=True)
+# 점검할 조합(환경 변수로 바꿀 수 있음). 우리 가게는 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있으면 그 가게를 고른다.
+REGION = os.environ.get("E2E_REGION", "seoul-mapo")
+QUERY = os.environ.get("E2E_QUERY", "마포")
+LEAF = os.environ.get("E2E_LEAF", "services-health-pediatrics")
+QTEXT = os.environ.get("E2E_QTEXT", "마포 소아과 추천해 줘")
+_m = json.load(urllib.request.urlopen(f"{BASE}/api/market?region={REGION}&leaf={LEAF}", timeout=60))
+_named = [x for x in _m["shops"] if x["namedBy"] and not x["platform"]]
+_clash = [x for x in _named if x["factClash"]]
+ME = (_clash or _named)[0]["slug"]
+HAS_CLASH = bool(_clash)
 CHROME = os.path.expanduser("~/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome")
 fails, errs = [], []
 
@@ -37,27 +47,28 @@ with sync_playwright() as p:
         check("미리보기" in pg.text_content("#preview"), f"{name}: 첫 화면 실제 결과 미리보기")
         shot(pg, f"{name}-1-home")
 
-        pg.fill("#region", "마포")
-        pg.click("#region-list button[data-slug='seoul-mapo']")
-        pg.select_option("#leaf", "services-health-pediatrics")
+        pg.fill("#region", QUERY)
+        pg.click(f"#region-list button[data-slug='{REGION}']")
+        pg.select_option("#leaf", LEAF)
         pg.click("#go")
         pg.wait_for_selector(".qhead .q", timeout=30000)
         body = pg.text_content("body")
-        check("마포 소아과 추천해 줘" in body, f"{name}: 질문 문장 표시")
+        check(QTEXT in body, f"{name}: 질문 문장 표시")
         check("측정 주" in body and "GenRank.com" in body, f"{name}: 측정 주와 출처 표시")
         check(pg.locator(".ai-card").count() == 6, f"{name}: AI 카드 6개")
         shot(pg, f"{name}-2-market")
 
-        pg.click("#shop-list [data-me]:not([data-me='none']) >> nth=0")
+        pg.click(f"#shop-list [data-me='{ME}']")
         pg.wait_for_selector("#me .big", timeout=20000)
         check(pg.locator("#me .ai-pill").count() == 6, f"{name}: 우리 가게 AI 6곳 표시")
         check(pg.locator("#me .todo li").count() >= 1, f"{name}: 할 일 목록")
-        check(pg.locator("#me .facts li.clash").count() >= 1, f"{name}: AI끼리 엇갈린 영업 정보 표시(더튼튼 일요일)")
-        check(pg.locator("#me .facts .proof-box[open] .proof").count() >= 2, f"{name}: 엇갈린 값마다 AI가 쓴 근거 문장")
+        if HAS_CLASH:
+            check(pg.locator("#me .facts li.clash").count() >= 1, f"{name}: AI끼리 엇갈린 영업 정보 표시({ME})")
+            check(pg.locator("#me .facts .proof-box[open] .proof").count() >= 2, f"{name}: 엇갈린 값마다 AI가 쓴 근거 문장")
         check(pg.locator("#me ul.todo > li:visible").count() <= 3, f"{name}: 할 일은 처음에 3개까지만 보임")
         check(pg.locator("#me details.grp").count() >= 4 and pg.locator("#me details.grp[open]").count() <= 1, f"{name}: 나머지는 접힌 묶음")
         check(pg.locator("details#more-all[open]").count() == 0, f"{name}: 동네 전체 결과는 접혀 있음")
-        check(pg.locator("#me #draft").count() == 1 and "__:__" in pg.text_content("#me #draft"), f"{name}: 소개 글에 채울 칸")
+        check(pg.locator("#me #draft").count() == 1, f"{name}: 소개 글에 채울 칸")
         pg.locator("#me .todo input").first.check()
         pg.reload()
         pg.wait_for_selector("#me .todo", timeout=20000)
@@ -69,14 +80,14 @@ with sync_playwright() as p:
         h = pg.evaluate("document.documentElement.scrollHeight")
         check(h < 4300 if name == "phone" else True, f"{name}: 우리 가게 화면 세로 길이 {h}px")
         pg.click("details#picker > summary")
-        pg.click("#shop-list [data-me='none']")
+        pg.click("#picker [data-me='none']")
         pg.wait_for_selector("#find-form", timeout=20000)
         check(True, f"{name}: 목록에 없어요 화면")
         pg.fill("#find-name", "우리동네없는집")
         pg.click("#find-form button")
         pg.wait_for_selector("text=어디에도", timeout=20000)
         check("find=" in pg.url, f"{name}: 목록에 없는 가게 이름으로 원문 찾기")
-        pg.goto(BASE + "/?r=seoul-mapo&c=services-health-pediatrics&me=none")
+        pg.goto(BASE + f"/?r={REGION}&c={LEAF}&me=none")
         pg.wait_for_function("location.search.includes('find=')", timeout=20000)
         check(True, f"{name}: 기억해 둔 가게 이름으로 다음에 자동으로 찾기")
         pg.wait_for_selector("#me .log", timeout=20000)

@@ -175,9 +175,22 @@ export function findInAnswers(results, market, rawName) {
   if (key.length < 2) return { name, entity: null, answers: [] };
   const entity = market.shops.find((s) => squash(s.name).includes(key) || (key.length >= 3 && key.includes(squash(s.name))));
   const answers = [];
+  // 답 본문에는 없어도 AI가 답하기 전에 읽은 페이지 제목·주소에 이름이 든 경우: 읽고도 꼽지 않은 페이지
+  const pages = new Map();
   for (const r of results.responses || []) {
-    if (r.status !== "ok" || !squash(r.response_text).includes(key)) continue;
-    answers.push({ model: r.model_id, text: quoteFor(r.response_text, name) });
+    if (r.status !== "ok") continue;
+    if (squash(r.response_text).includes(key)) answers.push({ model: r.model_id, text: quoteFor(r.response_text, name) });
+    for (const c of r.citations || []) {
+      if (!c.url || !squash(c.title).includes(key)) continue;
+      const page = pages.get(c.url) || { url: c.url, title: c.title || "", domain: c.domain || "", models: [] };
+      if (!page.models.includes(r.model_id)) page.models.push(r.model_id);
+      pages.set(c.url, page);
+    }
   }
-  return { name, entity: entity ? { id: entity.id, slug: entity.slug, name: entity.name } : null, answers };
+  return {
+    name,
+    entity: entity ? { id: entity.id, slug: entity.slug, name: entity.name } : null,
+    answers,
+    pages: [...pages.values()].slice(0, 8),
+  };
 }
