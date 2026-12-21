@@ -105,6 +105,9 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--g
 .ai-pill.on { background: var(--blue50); color: var(--blue700); }
 .ai-pill.on b { color: var(--blue700); }
 .ai-pill.off b::after { content: ""; }
+.ai-pill .w { font-weight: 500; font-size: 12px; color: var(--grey500); }
+.ai-pill.on .w { color: var(--blue500, var(--blue700)); }
+.pill-note { margin-top: 6px; }
 .subhead { font-size: 17px; font-weight: 700; margin: 24px 0 10px; }
 .quote { background: var(--grey50); border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; }
 .quote .who { font-size: 13px; font-weight: 700; color: var(--blue600); margin-bottom: 4px; }

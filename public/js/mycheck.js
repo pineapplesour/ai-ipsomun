@@ -14,8 +14,13 @@ export function meCard(m, shop, modelName) {
     const on = shop.namedBy.includes(x.id);
     const ok = okModels.includes(x.id);
     const sub = !ok ? "답 없음" : on ? `${shop.ranks[x.id]}번째로 꼽음` : "빠뜨림";
-    return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}</b>${sub}</div>`;
+    // 이름 옆 %: GenRank.com 지역 지수가 이 AI 답에 주는 비중(꼽힌 AI가 얼마나 무게 있는지 함께 보이게)
+    const w = Number.isFinite(x.weight) ? html` <span class="w">${Math.round(x.weight * 100)}%</span>` : "";
+    return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}${raw(w)}</b>${sub}</div>`;
   });
+  const weightNote = m.models.some((x) => Number.isFinite(x.weight))
+    ? html`<p class="meta pill-note">AI 이름 옆 %는 GenRank.com 지역 지수가 그 AI 답에 주는 비중이에요.</p>`
+    : "";
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
     ? shop.quotes.map(quoteHtml).join("")
@@ -30,9 +35,11 @@ export function meCard(m, shop, modelName) {
   const facts = factsBlock(shop, modelName, m.me.factGaps) + draftBlock(m, shop);
   const factHint = shop.factClash.length
     ? html`<span class="badge down">${shop.factClash.join(", ")} AI마다 달라요</span>`
-    : shop.facts?.length
-      ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
-      : "";
+    : n > 0 && m.me.factGaps?.hours
+      ? html`<span class="badge down">영업시간을 말한 AI 없음</span>`
+      : shop.facts?.length
+        ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
+        : "";
   const counted = (shop.trend || []).filter((p) => p.count > 0).length;
   const trendHint = shop.trend?.length ? html`최근 ${shop.trend.length}주 중 ${counted}주 꼽힘` : "기록 없음";
   const pages = m.me.myPages.length
@@ -45,6 +52,7 @@ export function meCard(m, shop, modelName) {
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
       <p class="big">${raw(big)}</p>
       <div class="ai-row">${pills.map(raw)}</div>
+      ${raw(weightNote)}
       ${shop.factClash.length ? raw(html`<p class="notice warn">AI끼리 우리 가게 <b>${shop.factClash.join(", ")}</b> 정보를 서로 다르게 말하고 있어요. <a href="#facts" data-open="facts">어떻게 다른지 보기</a></p>`) : ""}
       ${raw(movedLine(m.me.moved, modelName))}
       ${raw(lastCheck(m, shop))}
@@ -53,10 +61,10 @@ export function meCard(m, shop, modelName) {
       <p class="meta">${m.me.missing.length
         ? "우리 가게를 빠뜨린 AI가 이번 주 답하기 전에 읽은 곳 가운데 사장님이 직접 고칠 수 있는 곳부터 골랐어요. 여기에 정보가 없다는 것만이 빠진 이유라고 단정할 수는 없어요."
         : "이번 주에는 모든 AI가 우리 가게를 꼽았어요. 지금 정보가 계속 맞게 남도록 AI가 많이 읽는 곳을 확인해요."}</p>
-      ${raw(todoList(m, m.me.todo, modelName, shop.slug))}
+      ${raw(todoList(m, m.me.todo, modelName, shop.slug, shop.id))}
 
       <div class="groups">
-        ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: shop.factClash.length > 0 }))}
+        ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: shop.factClash.length > 0 || (n > 0 && Boolean(m.me.factGaps?.hours)) }))}
         ${raw(group({ title: "AI가 우리 가게를 소개한 말", hint: shop.quotes.length ? `AI ${shop.quotes.length}곳의 문장` : "소개 문장 없음", body: quotes + traitsBlock(m.me.traits, true) }))}
         ${raw(group({ title: "주별 변화와 대신 꼽힌 곳", hint: trendHint, body:
           weeksBars(shop.trend, m.week.start, m.models.length) + (fw ? html`<p class="meta">${raw(fw)}</p>` : "") +
@@ -142,12 +150,15 @@ function exampleBlock(m, modelName) {
 
 
 
-function todoList(m, todo, modelName, meKey) {
+function todoList(m, todo, modelName, meKey, meId = null) {
   if (!todo.length) return html`<p class="meta">이번 주 답에는 출처가 달리지 않아 할 일을 고르지 못했어요.</p>`;
   const store = loadChecks(m, meKey);
   const pageLi = (p) => {
-    const about = (p.about || []).map((id) => m.shops.find((s) => s.id === id)?.name).filter(Boolean);
-    return raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a>${about.length ? raw(html` <span class="by">(${about.join(", ")} 페이지)</span>`) : ""}</li>`);
+    // 제목에 가게 이름이 든 페이지: 우리 가게 페이지인지, 다른 가게 페이지인지 갈라 적는다
+    const ids = p.about || [];
+    const others = ids.filter((id) => id !== meId).map((id) => m.shops.find((s) => s.id === id)?.name).filter(Boolean);
+    const tag = meId && ids.includes(meId) ? "우리 가게 페이지" : others.length ? `다른 가게 페이지: ${others.join(", ")}` : "";
+    return raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a>${tag ? raw(html` <span class="by">(${tag})</span>`) : ""}</li>`);
   };
   return html`<ul class="todo" data-key="${checkKey(m, meKey)}">${todo.map((t, i) => {
     const rivalNote = t.pageCount > 1 && t.rivalPageCount;

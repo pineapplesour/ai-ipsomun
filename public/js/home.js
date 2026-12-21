@@ -1,5 +1,5 @@
 // 첫 화면: 지역과 업종을 고른다.
-import { api, go } from "./app.js";
+import { api, go, loadCatalog } from "./app.js";
 import { html, raw, esc, weekLabel, factText } from "./ui.js";
 
 const EXAMPLES = [
@@ -15,9 +15,9 @@ export function renderHome(root) {
   root.innerHTML = html`
     <section class="card hero">
       <h1>손님이 AI에게 <em>"우리 동네 ○○ 추천해 줘"</em>라고 물으면, 우리 가게가 나올까요?</h1>
-      <p class="hero-sub">나오더라도 <b>AI마다 우리 가게 영업시간·전화·주소를 다르게 말하고 있을 수 있어요.</b></p>
+      <p class="hero-sub">나오더라도 <b>AI가 우리 가게 영업시간·전화를 서로 다르게 말하거나 아예 말하지 않을 수 있어요.</b></p>
       <p>ChatGPT, 네이버 AI 브리핑 같은 AI 6곳에 매주 같은 질문을 하고 답을 모으는 GenRank.com 자료로,
-      AI끼리 엇갈린 우리 가게 정보와 그 정보를 AI가 어디서 읽었는지 찾아, 이번 주 고칠 곳을 골라 드려요.</p>
+      AI끼리 엇갈리거나 빠진 우리 가게 정보와 그 정보를 AI가 어디서 읽었는지 찾아, 이번 주 고칠 곳을 골라 드려요.</p>
 
       <form id="pick" autocomplete="off">
         <div class="field">
@@ -47,7 +47,7 @@ export function renderHome(root) {
       <p class="lead">매주 월요일 5분이면 돼요.</p>
       <ol class="steps">
         <li><span class="n">1</span><div><b>AI 6곳의 이번 주 답을 봐요</b><span>"마포 소아과 추천해 줘"에 AI마다 어떤 곳을 꼽았는지, 몇 곳이 같은 가게를 꼽았는지 보여요.</span></div></li>
-        <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI마다 다르게 말한 영업시간·전화·주소와 그 문장, 지난 8주 동안의 변화가 나와요.</span></div></li>
+        <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI마다 다르게 말한 영업시간·전화·주소와 그 문장, GenRank.com이 측정한 주마다의 변화가 나와요.</span></div></li>
         <li><span class="n">3</span><div><b>이번 주 할 일을 챙겨요</b><span>우리 가게를 빠뜨린 AI가 읽은 사이트(네이버 플레이스, 블로그, 업종 정보 사이트…)를 열어 우리 가게 정보부터 확인해요.</span></div></li>
       </ol>
     </section>
@@ -123,7 +123,7 @@ async function setupForm(root) {
   let active = -1;
 
   try {
-    catalog = await api("/api/catalog");
+    catalog = await loadCatalog();
   } catch (err) {
     errBox.hidden = false;
     errBox.textContent = `지역 목록을 불러오지 못했어요. ${err.message}. 위의 예시는 눌러 볼 수 있어요.`;
