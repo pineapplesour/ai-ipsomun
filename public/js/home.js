@@ -58,58 +58,55 @@ export function renderHome(root) {
     </footer>
   `;
 
+  bindChips(root);
+  setupForm(root);
+  showPreview(root);
+}
+
+// 첫 화면 미리보기: 서버(/api/spotlight)가 예시 8곳을 훑어 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 곳을 앞에 둔다.
+// 엇갈린 곳이 없는 주에는 "AI 누구도 영업시간을 말하지 않은 가게"를 보여 준다.
+async function showPreview(root) {
+  const box = root.querySelector("#preview");
+  let spot;
+  try {
+    spot = await api("/api/spotlight");
+  } catch {
+    return; // 미리보기는 없어도 쓰는 데 지장이 없다(예시 버튼은 그대로 쓸 수 있다)
+  }
+  const ok = spot.examples.filter((x) => !x.failed);
+  // 예시 버튼을 엇갈림 있는 곳부터 다시 그린다
+  root.querySelector(".examples .chips").innerHTML = ok
+    .map((e) => html`<button class="chip${e.clash.length ? " hot" : ""}" type="button" data-r="${e.region}" data-c="${e.leaf}">${e.label}${e.clash.length ? raw(` <span class="dot">엇갈림 ${e.clash.length}</span>`) : ""}</button>`)
+    .join("");
+  bindChips(root);
+
+  const ex = ok[0];
+  const lines = [];
+  const withClash = ok.filter((x) => x.clash.length);
+  if (ex.clash.length) {
+    for (const c of ex.clash.slice(0, 2)) {
+      lines.push(html`<b>${c.name}</b>의 ${c.key} 정보를 AI마다 다르게 말함: ${c.values.map((v) => `${factText(v.value)}(AI ${v.n}곳)`).join(" / ")}`);
+    }
+    lines.push(html`예시 ${ok.length}곳 가운데 ${withClash.length}곳에서 영업 정보가 AI끼리 엇갈린 가게 ${spot.clashShops}곳을 찾았어요`);
+  } else {
+    lines.push(html`이번 주 예시 ${ok.length}곳에서는 AI끼리 영업 정보가 엇갈린 가게가 없었어요`);
+    if (ex.named) lines.push(html`대신 이 동네 AI가 꼽은 가게 ${ex.named}곳 가운데 <b>${ex.silentHours}곳</b>은 AI 누구도 영업시간을 말하지 않았어요`);
+  }
+  lines.push(html`AI ${ex.answered}곳이 꼽은 가게 ${ex.named}곳 가운데 ${ex.answered}곳 모두 꼽은 곳은 ${ex.agreedByAll}곳, 한 AI만 꼽은 곳은 ${ex.namedByOne}곳`);
+  const first = ex.clash[0];
+  box.innerHTML = html`
+    <p class="pq">이번 주 "${ex.question}" 결과 미리보기</p>
+    <ul>${lines.map((l) => raw(`<li>${l}</li>`))}</ul>
+    <button class="btn secondary small" type="button">${first ? `${first.name} 점검표 열어 보기` : "결과 열어 보기"}</button>
+    <p class="src">측정 주 ${weekLabel(ex.week)} · 출처: GenRank.com</p>`;
+  box.hidden = false;
+  box.querySelector("button").addEventListener("click", () => go({ region: ex.region, leaf: ex.leaf, me: first?.slug }));
+}
+
+function bindChips(root) {
   root.querySelectorAll(".examples .chip").forEach((b) =>
     b.addEventListener("click", () => go({ region: b.dataset.r, leaf: b.dataset.c })),
   );
-  setupForm(root);
-  showPreview(root.querySelector("#preview"));
-}
-
-// 첫 화면 미리보기: 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 예시를 골라 실제 결과를 몇 줄로 보여 준다.
-// 엇갈린 곳이 하나도 없으면 첫 예시를 보여 주고 "같은 정보를 말했다"고 적는다(응답은 서버에 저장돼 있어 다시 부르지 않는다).
-async function showPreview(box) {
-  let first = null;
-  let pick = null;
-  for (const ex of EXAMPLES) {
-    let m;
-    try {
-      m = await api(`/api/market?region=${ex.region}&leaf=${ex.leaf}`);
-    } catch {
-      continue; // 미리보기는 없어도 쓰는 데 지장이 없다
-    }
-    first ||= { ex, m };
-    if (m.shops.some((x) => x.factClash?.length && !x.platform)) {
-      pick = { ex, m };
-      break;
-    }
-  }
-  pick ||= first;
-  if (!pick) return;
-  const { ex, m } = pick;
-  const s = m.summary;
-  const clashShops = m.shops.filter((x) => x.factClash?.length && !x.platform);
-  const clash = clashShops[0];
-  const clashFact = clash?.facts.find((f) => f.conflict);
-  const lines = [];
-  if (clashFact) {
-    lines.push(html`<b>${clash.name}</b>의 ${clashFact.key} 정보를 AI마다 다르게 말함: ${clashFact.values.map((v) => `${factText(v.value)}(${v.models.length}곳)`).join(" / ")}`);
-    lines.push(html`이 동네에서 영업 정보가 AI끼리 엇갈린 가게 ${clashShops.length}곳`);
-  } else {
-    // 엇갈림이 없는 주에는 "AI 누구도 영업시간을 말하지 않은 가게"를 보여 준다
-    const HOURS = /요일|평일|주말|매일|공휴일|영업시간/;
-    const named = m.shops.filter((x) => x.namedBy.length && !x.platform);
-    const silent = named.filter((x) => !(x.facts || []).some((f) => HOURS.test(f.key)));
-    lines.push(html`이번 주 예시 네 동네에서는 AI끼리 영업 정보가 엇갈린 가게가 없었어요`);
-    if (named.length) lines.push(html`이 동네에서 AI가 꼽은 가게 ${named.length}곳 가운데 <b>${silent.length}곳</b>은 AI 누구도 영업시간을 말하지 않았어요`);
-  }
-  lines.push(html`AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳 가운데 ${s.answered}곳 모두 꼽은 곳은 ${s.agreedByAll.length}곳, 한 AI만 꼽은 곳은 ${s.namedByOne}곳`);
-  box.innerHTML = html`
-    <p class="pq">이번 주 "${m.question.text}" 결과 미리보기</p>
-    <ul>${lines.map((l) => raw(`<li>${l}</li>`))}</ul>
-    <button class="btn secondary small" type="button">${clash ? `${clash.name} 점검표 열어 보기` : "결과 열어 보기"}</button>
-    <p class="src">측정 주 ${weekLabel(m.week.start)} · 출처: GenRank.com</p>`;
-  box.hidden = false;
-  box.querySelector("button").addEventListener("click", () => go({ region: ex.region, leaf: ex.leaf, me: clash?.slug }));
 }
 
 async function setupForm(root) {

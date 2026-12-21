@@ -73,6 +73,8 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--g
 }
 .chip:hover { background: var(--grey200); text-decoration: none; }
 .examples { margin-top: 20px; }
+.chip.hot { background: var(--red50); color: #b0202c; }
+.chip .dot { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #fff; color: #c0313d; }
 .examples p { font-size: 14px; color: var(--grey600); margin: 0 0 8px; }
 .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
 .steps li { display: flex; gap: 14px; align-items: flex-start; }
@@ -280,3 +282,5 @@ details.fold[open] > summary { margin-bottom: 16px; }
 .list .list-sep { flex-basis: 100%; margin: 6px 0 0; }
 .chip b { color: var(--blue600); font-weight: 700; margin-left: 2px; }
 .picker .chip.none[aria-pressed="true"] { background: var(--blue500); color: #fff; border-color: var(--blue500); }
+
+.facts .fv .soft b { color: var(--grey600); font-weight: 600; }

@@ -44,6 +44,7 @@ if (seedDir) {
 const routes = {
   "/api/catalog": "functions/api/catalog.js",
   "/api/market": "functions/api/market.js",
+  "/api/spotlight": "functions/api/spotlight.js",
 };
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png" };
 
