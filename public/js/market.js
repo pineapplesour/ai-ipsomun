@@ -1,5 +1,5 @@
 // 결과 화면: 한 지역·업종 질문에 대한 AI 6곳의 답과 우리 가게 점검표
-import { go, readParams, api } from "./app.js";
+import { go, readParams, api, loadCatalog } from "./app.js";
 import { html, raw, esc, weekLabel, dateTime, toast } from "./ui.js";
 import { downloadIcs } from "./ics.js";
 import { meCard, absentCard } from "./mycheck.js";
@@ -44,7 +44,7 @@ async function suggestNearby(box) {
   const { region, leaf } = readParams();
   let catalog;
   try {
-    catalog = await api("/api/catalog");
+    catalog = await loadCatalog();
   } catch {
     return;
   }

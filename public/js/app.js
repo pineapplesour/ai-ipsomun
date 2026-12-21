@@ -31,6 +31,26 @@ export async function api(path) {
   return promise;
 }
 
+// /api/catalog는 업종 사전 + 지역별 [업종 번호, 측정 주 수]로 줄여 온다(functions/_lib/catalog.js packCatalog). 화면에서 쓰는 모양으로 편다.
+export async function loadCatalog() {
+  const packed = await api("/api/catalog");
+  if (packed?.v !== 2) return packed;
+  if (!packed.expanded) {
+    packed.expanded = {
+      stale: packed.stale,
+      regions: packed.regions.map((r) => {
+        const leaves = [];
+        for (let i = 0; i < r.l.length; i += 2) {
+          const [key, name, group] = packed.leaves[r.l[i]];
+          leaves.push({ key, name, group, weeks: r.l[i + 1] });
+        }
+        return { slug: r.slug, name: r.name, parent: r.parent, label: r.parent ? `${r.parent} ${r.name}` : r.name, aliases: r.aliases, leaves };
+      }),
+    };
+  }
+  return packed.expanded;
+}
+
 export function readParams() {
   const p = new URLSearchParams(location.search);
   return { region: p.get("r") || "", leaf: p.get("c") || "", me: p.get("me") || "", find: p.get("find") || "" };
