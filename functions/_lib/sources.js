@@ -105,3 +105,10 @@ export function kindOf(domain, type) {
 export function kindLabel(kind) {
   return (KINDS[kind] || KINDS.web).label;
 }
+
+// 업종에 따라 먼저 권하지 않을 길목. 병원·동물병원은 손님이 SNS·기사보다 진료 정보(플레이스, 공공기관 목록,
+// 병원 모음 사이트)를 보고 고르므로, 인스타그램·유튜브와 기사는 다른 할 일이 있으면 뒤로 미룬다.
+const CARE = /health|clinic|hospital|dental|pharmac|vets?(?:$|-)|medical/;
+export function laterFor(leafKey) {
+  return CARE.test(String(leafKey || "")) ? new Set(["social", "media"]) : new Set();
+}

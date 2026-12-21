@@ -221,6 +221,8 @@ export function buildMarket(results, history, opts = {}) {
     summary: summarize(shops, answers, models),
   };
 
+  // 업종 key(예: services-pets-vets): 업종에 맞지 않는 할 일을 뒤로 미룰 때 쓴다
+  if (opts.leaf) market.leafKey = opts.leaf;
   if (opts.me) market.me = buildMe(market, opts.me);
   if (opts.find) market.found = findInAnswers(results, market, opts.find);
   return market;

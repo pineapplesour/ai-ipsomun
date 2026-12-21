@@ -153,3 +153,11 @@ test("조건·가정·추천 문장은 '문 엶'으로 읽지 않는다(시간 �
 test("'주말에 아플 때' 같은 조건 구절의 요일은 빼고, 단정한 요일만 읽는다", () => {
   assert.deepEqual(factsOf("공휴일 진료가 가능하여 아이가 갑자기 밤에 열이나거나 주말에 아플 때 응급으로 유용하게 찾는 곳입니다"), [{ key: "공휴일", value: "문 엶" }]);
 });
+
+test("병원·동물병원 업종은 인스타그램·유튜브와 기사 할 일을 뒤로 미룬다", async () => {
+  const { laterFor } = await import("../functions/_lib/sources.js");
+  assert.deepEqual([...laterFor("services-pets-vets")].sort(), ["media", "social"]);
+  assert.deepEqual([...laterFor("services-health-pediatrics")].sort(), ["media", "social"]);
+  assert.equal(laterFor("places-cafes").size, 0);
+  assert.equal(laterFor("services-beauty-hair").size, 0);
+});

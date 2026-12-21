@@ -1,7 +1,7 @@
 // 사장님이 고른 "우리 가게" 기준의 점검: 꼽은 AI·빠뜨린 AI, 경쟁 가게, 이번 주 할 일.
 // 목록에 없는 가게는 이번 주 AI 답 원문에서 이름을 찾아 준다. 외부 호출 없는 순수 함수.
 
-import { kindLabel, KINDS } from "./sources.js";
+import { kindLabel, KINDS, laterFor } from "./sources.js";
 import { compareTraits } from "./traits.js";
 import { quoteFor } from "./quotes.js";
 import { serviceName } from "./insight.js";
@@ -38,7 +38,10 @@ export function buildMe(market, meIdOrSlug) {
       if (!k.pages.some((p) => p.url === s.url)) k.pages.push(s);
     }
   }
-  const ordered = [...missingKinds.entries()].sort((a, b) => b[1].models.size - a[1].models.size);
+  const later = laterFor(market.leafKey);
+  const ordered = [...missingKinds.entries()].sort(
+    (a, b) => Number(later.has(a[0])) - Number(later.has(b[0])) || b[1].models.size - a[1].models.size,
+  );
   for (const [kind, info] of ordered) {
     if (seenKinds.has(kind) || kind === "genrank") continue;
     seenKinds.add(kind);
@@ -153,8 +156,10 @@ export function pageOut({ url, title, domain, about }) {
 }
 
 export function todoForAbsent(market) {
-  return market.gateways
+  const later = laterFor(market.leafKey);
+  return [...market.gateways]
     .filter((g) => g.kind !== "genrank")
+    .sort((a, b) => Number(later.has(a.kind)) - Number(later.has(b.kind)))
     .slice(0, 3)
     .map((g) => ({
       kind: g.kind,

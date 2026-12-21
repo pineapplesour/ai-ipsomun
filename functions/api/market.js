@@ -34,7 +34,7 @@ export async function onRequestGet({ request, env }) {
       ? await optional(`/questions/${slug}/history?language=ko&entity=${encodeURIComponent(meEntity.id)}`)
       : null;
 
-    const market = buildMarket(results.body, [history?.body, meHistory?.body], { me, find });
+    const market = buildMarket(results.body, [history?.body, meHistory?.body], { me, find, leaf: leafKey });
     return json(
       {
         region: { slug: pair.region.slug, label: pair.region.label },
