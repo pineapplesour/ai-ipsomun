@@ -20,7 +20,7 @@ export function buildCatalog(regionsBody, categoriesBody) {
         .map((l) => {
           const c = cats.get(l.key);
           const group = c.parent_key ? cats.get(c.parent_key) : null;
-          return { key: l.key, name: c.name_ko, group: group?.name_ko || "기타", weeks: l.weeks_measured };
+          return { key: l.key, name: c.name_ko, group: group?.name_ko || "기타", weeksMeasured: l.weeks_measured };
         })
         .sort((a, b) => a.group.localeCompare(b.group, "ko") || a.name.localeCompare(b.name, "ko")),
     });
@@ -57,7 +57,7 @@ export function packCatalog(catalog) {
         index.set(l.key, leaves.length);
         leaves.push([l.key, l.name, l.group]);
       }
-      return [index.get(l.key), l.weeks];
+      return [index.get(l.key), l.weeksMeasured];
     }),
   }));
   return { v: 2, leaves, regions };
@@ -69,7 +69,7 @@ export function expandCatalog(packed) {
     const leaves = [];
     for (let i = 0; i < r.l.length; i += 2) {
       const [key, name, group] = packed.leaves[r.l[i]];
-      leaves.push({ key, name, group, weeks: r.l[i + 1] });
+      leaves.push({ key, name, group, weeksMeasured: r.l[i + 1] });
     }
     return { slug: r.slug, name: r.name, parent: r.parent, label: r.parent ? `${r.parent} ${r.name}` : r.name, aliases: r.aliases, leaves };
   });

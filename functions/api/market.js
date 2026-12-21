@@ -1,6 +1,6 @@
 // GET /api/market?region=seoul-mapo&leaf=services-health-pediatrics[&me=가게 slug][&find=목록에 없는 가게 이름]
 // GenRank.com 호출: 결과 1 + 기록 1 (+ 우리 가게 기록 1), 모두 6시간 저장
-// → 그 지역·업종 질문에 대한 AI 6곳의 답, 꼽힌 가게, 읽은 사이트, 8주 변화, 우리 가게 점검
+// → 그 지역·업종 질문에 대한 AI 6곳의 답, 꼽힌 가게, 읽은 사이트, GenRank.com이 기록한 모든 주의 변화(week.historyWeeks), 우리 가게 점검
 import { genrankGet, GenrankError } from "../_lib/genrank.js";
 import { findPair } from "../_lib/catalog.js";
 import { buildMarket } from "../_lib/insight.js";

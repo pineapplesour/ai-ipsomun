@@ -13,7 +13,7 @@ export function factsBlock(shop, modelName, gaps) {
   const rows = shop.facts.map(
     (f) => html`<li class="${f.conflict ? "clash" : ""}">
       <span class="fk">${f.key}${f.conflict ? raw(`<span class="badge down">AI마다 달라요</span>`) : ""}</span>
-      <span class="fv">${raw(f.values.map((v) => html`<span><b>${factText(v.value)}</b> <span class="by">${v.models.map((x) => modelName[x]).join(", ")}</span></span>`).join(""))}</span>
+      <span class="fv">${raw(f.values.map((v) => html`<span class="${f.conflict && v.value === "문 엶" ? "soft" : ""}"><b>${factText(v.value)}</b> <span class="by">${v.models.map((x) => modelName[x]).join(", ")}</span>${f.conflict && v.value === "문 엶" ? raw(` <span class="by">(시간을 말하지 않음, 엇갈림으로 세지 않음)</span>`) : ""}</span>`).join(""))}</span>
       ${raw(proofOf(f, modelName))}
     </li>`,
   );

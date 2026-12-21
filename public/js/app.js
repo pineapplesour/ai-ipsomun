@@ -42,7 +42,7 @@ export async function loadCatalog() {
         const leaves = [];
         for (let i = 0; i < r.l.length; i += 2) {
           const [key, name, group] = packed.leaves[r.l[i]];
-          leaves.push({ key, name, group, weeks: r.l[i + 1] });
+          leaves.push({ key, name, group, weeksMeasured: r.l[i + 1] });
         }
         return { slug: r.slug, name: r.name, parent: r.parent, label: r.parent ? `${r.parent} ${r.name}` : r.name, aliases: r.aliases, leaves };
       }),

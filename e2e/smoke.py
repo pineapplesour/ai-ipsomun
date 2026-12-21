@@ -45,6 +45,7 @@ with sync_playwright() as p:
         check("출처: GenRank.com" in pg.text_content("body"), f"{name}: 첫 화면에 출처 표기")
         pg.wait_for_selector("#preview:not([hidden])", timeout=20000)
         check("미리보기" in pg.text_content("#preview"), f"{name}: 첫 화면 실제 결과 미리보기")
+        check(pg.locator(".examples .chip").count() >= 4, f"{name}: 예시 버튼(서버가 훑은 순서)")
         shot(pg, f"{name}-1-home")
 
         pg.fill("#region", QUERY)
@@ -66,7 +67,7 @@ with sync_playwright() as p:
             check(pg.locator("#me .facts li.clash").count() >= 1, f"{name}: AI끼리 엇갈린 영업 정보 표시({ME})")
             check(pg.locator("#me .facts .proof-box[open] .proof").count() >= 2, f"{name}: 엇갈린 값마다 AI가 쓴 근거 문장")
         check(pg.locator("#me ul.todo > li:visible").count() <= 3, f"{name}: 할 일은 처음에 3개까지만 보임")
-        check(pg.locator("#me details.grp").count() >= 4 and pg.locator("#me details.grp[open]").count() <= 1, f"{name}: 나머지는 접힌 묶음")
+        check(pg.locator("#me details.grp").count() >= 4 and pg.locator("#me details.grp[open]").count() == 1, f"{name}: 묶음은 하나만 펼침(엇갈림·빠짐이 있으면 영업 정보, 없으면 소개한 말)")
         check(pg.locator("details#more-all[open]").count() == 0, f"{name}: 동네 전체 결과는 접혀 있음")
         check(pg.locator("#me #draft").count() == 1, f"{name}: 소개 글에 채울 칸")
         pg.locator("#me .todo input").first.check()
@@ -90,7 +91,7 @@ with sync_playwright() as p:
         pg.goto(BASE + f"/?r={REGION}&c={LEAF}&me=none")
         pg.wait_for_function("location.search.includes('find=')", timeout=20000)
         check(True, f"{name}: 기억해 둔 가게 이름으로 다음에 자동으로 찾기")
-        pg.wait_for_selector("#me .log", timeout=20000)
+        pg.wait_for_selector("#me .log", state="attached", timeout=20000)
         check(pg.locator("#me .log li").count() >= 1, f"{name}: 내 점검 기록 표시")
         shot(pg, f"{name}-4-absent")
 

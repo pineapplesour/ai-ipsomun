@@ -15,11 +15,11 @@ export function meCard(m, shop, modelName) {
     const ok = okModels.includes(x.id);
     const sub = !ok ? "답 없음" : on ? `${shop.ranks[x.id]}번째로 꼽음` : "빠뜨림";
     // 이름 옆 %: GenRank.com 지역 지수가 이 AI 답에 주는 비중(꼽힌 AI가 얼마나 무게 있는지 함께 보이게)
-    const w = Number.isFinite(x.weight) ? html` <span class="w">${Math.round(x.weight * 100)}%</span>` : "";
+    const w = Number.isFinite(x.weight) ? html` <span class="w" title="GenRank.com 지역 지수에서 ${x.name} 답이 차지하는 비중">${Math.round(x.weight * 100)}%</span>` : "";
     return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}${raw(w)}</b>${sub}</div>`;
   });
   const weightNote = m.models.some((x) => Number.isFinite(x.weight))
-    ? html`<p class="meta pill-note">AI 이름 옆 %는 GenRank.com 지역 지수가 그 AI 답에 주는 비중이에요.</p>`
+    ? html`<p class="meta pill-note">AI 이름 옆 %는 GenRank.com이 지역 지수를 낼 때 그 AI 답을 얼마나 무겁게 치는지예요. 많이 쓰이는 AI일수록 커요.</p>`
     : "";
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
@@ -40,6 +40,8 @@ export function meCard(m, shop, modelName) {
       : shop.facts?.length
         ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
         : "";
+  // 엇갈림·빠진 영업시간이 있으면 그 묶음을, 없으면 AI가 소개한 말 묶음을 펼쳐 둔다(휴대폰에서 너무 길지 않게 하나만)
+  const factsOpen = shop.factClash.length > 0 || (n > 0 && Boolean(m.me.factGaps?.hours));
   const counted = (shop.trend || []).filter((p) => p.count > 0).length;
   const trendHint = shop.trend?.length ? html`최근 ${shop.trend.length}주 중 ${counted}주 꼽힘` : "기록 없음";
   const pages = m.me.myPages.length
@@ -64,8 +66,8 @@ export function meCard(m, shop, modelName) {
       ${raw(todoList(m, m.me.todo, modelName, shop.slug, shop.id))}
 
       <div class="groups">
-        ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: shop.factClash.length > 0 || (n > 0 && Boolean(m.me.factGaps?.hours)) }))}
-        ${raw(group({ title: "AI가 우리 가게를 소개한 말", hint: shop.quotes.length ? `AI ${shop.quotes.length}곳의 문장` : "소개 문장 없음", body: quotes + traitsBlock(m.me.traits, true) }))}
+        ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: factsOpen }))}
+        ${raw(group({ title: "AI가 우리 가게를 소개한 말", hint: shop.quotes.length ? `AI ${shop.quotes.length}곳의 문장` : "소개 문장 없음", body: quotes + traitsBlock(m.me.traits, true), open: shop.quotes.length > 0 && !factsOpen }))}
         ${raw(group({ title: "주별 변화와 대신 꼽힌 곳", hint: trendHint, body:
           weeksBars(shop.trend, m.week.start, m.models.length) + (fw ? html`<p class="meta">${raw(fw)}</p>` : "") +
           (rivals ? html`<h3 class="subhead">우리 가게를 빠뜨린 AI가 대신 꼽은 곳</h3><div class="rivals">${raw(rivals)}</div><p class="meta">숫자는 우리 가게를 빠뜨린 AI 가운데 그 가게를 꼽은 곳의 수예요.</p>` : "") }))}
@@ -100,40 +102,44 @@ function movedLine(moved, modelName) {
 export function absentCard(m, modelName) {
   const todo = m.me?.todo || [];
   const f = m.found;
-  let findResult = "";
-  const readPages = f?.pages?.length
-    ? html`<h3 class="subhead">AI가 읽었지만 꼽지 않은 우리 가게 페이지</h3>
-      <p class="meta">이번 주 AI가 답하기 전에 읽은 페이지 가운데 제목에 "${f.name}"이(가) 든 페이지예요. 읽고도 답에 넣지 않았다면, 이 페이지에 위치·진료(영업) 시간·특징이 한눈에 보이는지부터 확인해 보세요.</p>
-      <ul class="plain">${f.pages.map((p) => raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a> <span class="by">${p.domain} · ${p.models.map((x) => modelName[x] || x).join(", ")}</span></li>`))}</ul>`
-    : "";
+  // 위에는 결론 한 줄 + 할 일 3개만, 근거(원문·읽은 페이지·견본·자주 쓴 말)는 접힌 묶음으로
+  let conclusion = "";
+  let foundQuotes = "";
   if (f) {
     if (f.entity) {
-      findResult = html`<p class="notice info">"${f.name}"와(과) 비슷한 이름이 목록에 있어요. <button class="chip" type="button" data-me="${f.entity.slug}">${f.entity.name} 점검하기</button></p>`;
+      conclusion = html`<p class="notice info">"${f.name}"와(과) 비슷한 이름이 목록에 있어요. <button class="chip" type="button" data-me="${f.entity.slug}">${f.entity.name} 점검하기</button></p>`;
     } else if (f.answers.length) {
-      findResult = html`<div class="notice info">이번 주 AI ${f.answers.length}곳의 답 원문에 "${f.name}"이(가) 나왔어요. GenRank.com이 아직 가게로 세지 않은 언급이에요.</div>
-        ${raw(f.answers.map((q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text || f.name}"</p></div>`).join(""))}`;
+      conclusion = html`<p class="notice info">AI ${f.answers.length}곳의 답 원문에 "${f.name}"이(가) 나왔지만 GenRank.com이 아직 가게로 세지 않았어요.${f.pages?.length ? ` AI가 읽은 우리 가게 페이지 ${f.pages.length}쪽도 있어요.` : ""}</p>`;
+      foundQuotes = f.answers.map((q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text || f.name}"</p></div>`).join("");
     } else {
-      findResult = html`<p class="notice warn">이번 주 AI ${m.summary.answered}곳의 답 원문 어디에도 "${f.name}"은(는) 없었어요.</p>`;
+      conclusion = html`<p class="notice warn">이번 주 AI ${m.summary.answered}곳의 답 원문 어디에도 "${f.name}"은(는) 없었어요.${f.pages?.length ? ` 그래도 AI가 답하기 전에 우리 가게 페이지 ${f.pages.length}쪽을 읽었어요. 아래 '읽고도 꼽지 않은 페이지'부터 보세요.` : ""}</p>`;
     }
   }
+  const readPages = f?.pages?.length
+    ? html`<p class="meta">이번 주 AI가 답하기 전에 읽은 페이지 가운데 제목에 "${f.name}"이(가) 든 페이지예요. 위치·진료(영업) 시간·특징이 한눈에 보이는지부터 확인해 보세요.</p>
+      <ul class="plain">${f.pages.map((p) => raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a> <span class="by">${p.domain} · ${p.models.map((x) => modelName[x] || x).join(", ")}</span></li>`))}</ul>`
+    : "";
+  const example = exampleBlock(m, modelName) + traitsBlock(m.me?.traits, false);
+  const log = myLog(m, "none");
   return html`
     <section class="card me" id="me">
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
       <p class="big">이번 주 AI 답의 가게 목록에 <em class="zero">우리 가게가 없어요</em></p>
-      <p class="lead">AI ${m.summary.answered}곳이 "${m.question.text}"에 답하며 ${m.summary.namedShops}곳을 꼽았어요.
-      가게 이름을 적어 두면 AI 답 원문에서 찾아보고, 다음 주에도 이 기기에서 이어서 확인해요.</p>
+      <p class="lead">AI ${m.summary.answered}곳이 "${m.question.text}"에 ${m.summary.namedShops}곳을 꼽았어요. 가게 이름을 적으면 AI 답 원문과 AI가 읽은 페이지에서 찾아봐요.</p>
       <form class="find" id="find-form">
         <input class="input" id="find-name" maxlength="40" placeholder="우리 가게 이름" aria-label="우리 가게 이름" value="${f?.name || ""}">
         <button class="btn small" type="submit">AI 답 원문에서 찾기</button>
       </form>
-      ${raw(findResult)}
-      ${raw(readPages)}
-      ${raw(exampleBlock(m, modelName))}
-      ${raw(traitsBlock(m.me?.traits, false))}
+      ${raw(conclusion)}
       <h3 class="subhead">이번 주 할 일</h3>
       <p class="meta">AI가 이번 주 답하기 전에 가장 많이 읽은 곳이에요. 여기에 우리 가게가 올라 있는지부터 확인해 보세요.</p>
       ${raw(todoList(m, todo, modelName, "none"))}
-      ${raw(myLog(m, "none"))}
+      <div class="groups">
+        ${foundQuotes ? raw(group({ title: "AI 답 원문에 나온 우리 가게", hint: `AI ${f.answers.length}곳`, body: foundQuotes })) : ""}
+        ${readPages ? raw(group({ title: "AI가 읽고도 꼽지 않은 우리 가게 페이지", hint: `${f.pages.length}쪽`, body: readPages, open: !f.answers.length })) : ""}
+        ${example ? raw(group({ title: "많이 꼽힌 가게는 어떻게 소개됐나", hint: "견본·자주 쓴 말", body: example })) : ""}
+        ${log ? raw(group({ title: "내 점검 기록", hint: "이 기기에만 저장", body: log })) : ""}
+      </div>
       ${raw(againButtons())}
     </section>`;
 }
@@ -142,8 +148,7 @@ export function absentCard(m, modelName) {
 function exampleBlock(m, modelName) {
   const top = m.shops.find((s) => !s.platform && s.quotes.length >= 2);
   if (!top) return "";
-  return html`<h3 class="subhead">많이 꼽힌 가게는 이렇게 소개됐어요</h3>
-    <p class="meta">${top.name} · AI ${top.namedBy.length}곳이 꼽음. AI가 무엇을 근거로 소개하는지 보고, 우리 가게 소개 글에 빠진 정보를 채워 보세요.</p>
+  return html`<p class="meta">${top.name} · AI ${top.namedBy.length}곳이 꼽음. AI가 무엇을 근거로 소개하는지 보고, 우리 가게 소개 글에 빠진 정보를 채워 보세요.</p>
     ${raw(top.quotes.slice(0, 2).map((q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`).join(""))}`;
 }
 

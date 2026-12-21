@@ -51,7 +51,7 @@ export function myLog(m, meKey) {
     const done = e.done?.length ? `한 일: ${e.done.join(", ")}` : "체크한 할 일 없음";
     return html`<li><span class="name">${shortDate(w)} 주 · AI ${e.ai ?? "-"}곳</span><span class="sub">${done}</span></li>`;
   });
-  return html`<h3 class="subhead">내 점검 기록</h3><ul class="rows log">${raw(rows.join(""))}</ul>
+  return html`<ul class="rows log">${raw(rows.join(""))}</ul>
     <p class="meta">이 기기에만 저장돼요. 할 일을 한 주와 그 뒤 AI 수를 나란히 볼 수 있어요.</p>`;
 }
 

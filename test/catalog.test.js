@@ -31,8 +31,8 @@ test("목록은 업종 사전으로 줄여 보내고, 펴면 원래 모양과 �
   const { packCatalog, expandCatalog } = await import("../functions/_lib/catalog.js");
   const catalog = {
     regions: [
-      { slug: "a", name: "마포구", parent: "서울", label: "서울 마포구", aliases: ["공덕"], leaves: [{ key: "k1", name: "소아과", group: "의료", weeks: 9 }, { key: "k2", name: "카페", group: "음식", weeks: 4 }] },
-      { slug: "b", name: "부산", parent: null, label: "부산", aliases: [], leaves: [{ key: "k2", name: "카페", group: "음식", weeks: 5 }] },
+      { slug: "a", name: "마포구", parent: "서울", label: "서울 마포구", aliases: ["공덕"], leaves: [{ key: "k1", name: "소아과", group: "의료", weeksMeasured: 9 }, { key: "k2", name: "카페", group: "음식", weeksMeasured: 4 }] },
+      { slug: "b", name: "부산", parent: null, label: "부산", aliases: [], leaves: [{ key: "k2", name: "카페", group: "음식", weeksMeasured: 5 }] },
     ],
   };
   const packed = packCatalog(catalog);
