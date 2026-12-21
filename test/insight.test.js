@@ -66,7 +66,7 @@ test("우리 가게: 빠뜨린 AI와 그 AI가 읽은 곳으로 할 일을 만�
   assert.equal(m.me.factGaps.hours, true);
 });
 
-test("8주 기록: 기록이 없는 가게는 막대를 만들지 않고, 이번 주 칸은 이번 주 답과 맞춘다", () => {
+test("주별 기록: 기록이 없는 가게는 막대를 만들지 않고, 이번 주 칸은 이번 주 답과 맞춘다", () => {
   const extra = { points: [{ week_start: "2026-12-20", entity_id: "a", model_id: "openai/gpt-6-luna", mentioned: false }] };
   const m = buildMarket(results, [history, extra]);
   const a = m.shops.find((s) => s.id === "a");

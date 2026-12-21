@@ -29,10 +29,14 @@ if (!env.GENRANK_API_KEY && fs.existsSync(devVars)) {
 const kv = new Map();
 env.CACHE = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v) };
 if (seedDir) {
-  for (const f of fs.readdirSync(seedDir).filter((n) => n.endsWith(".json"))) {
-    const { path: p, body } = JSON.parse(fs.readFileSync(path.join(seedDir, f), "utf8"));
+  const seeds = fs.readdirSync(seedDir).filter((n) => n.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(seedDir, f), "utf8")));
+  // 늦은 저장본은 측정 시각 한 시간 뒤에 저장한 것으로 넣는다(사흘 전으로 넣으면 측정 시각보다 앞설 수 있다).
+  // 측정 시각이 없거나 너무 최근(12시간 안)이면 사흘 전으로 둔다.
+  const measured = Math.max(0, ...seeds.map(({ body }) => Date.parse(body?.meta?.measured_at || "") || 0));
+  const oldAt = measured && Date.now() - (measured + 36e5) > 12 * 36e5 ? measured + 36e5 : Date.now() - 3 * 864e5;
+  for (const { path: p, body } of seeds) {
     const old = stale && p.startsWith("/questions/");
-    kv.set("gr:v1:" + p, JSON.stringify({ savedAt: old ? Date.now() - 3 * 864e5 : Date.now(), body }));
+    kv.set("gr:v1:" + p, JSON.stringify({ savedAt: old ? oldAt : Date.now(), body }));
   }
   console.log(`저장본 ${kv.size}개를 넣었어요`);
 }
