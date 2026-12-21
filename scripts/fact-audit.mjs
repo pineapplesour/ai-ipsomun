@@ -7,6 +7,11 @@ const combos = [
   ["busan", "places-cafes"],
   ["seoul-songpa", "services-pets-vets"],
   ["seoul-gangnam", "services-beauty-hair"],
+  // 12월 20일 주부터 첫 화면 예시(functions/api/spotlight.js)에 더한 네 곳
+  ["seoul-nowon", "services-health-pediatrics"],
+  ["gg-ilsan", "services-health-pediatrics"],
+  ["busan-haeundae", "services-health-ent"],
+  ["seoul-nowon", "services-health-ent"],
 ];
 let n = 0;
 for (const [region, leaf] of combos) {
