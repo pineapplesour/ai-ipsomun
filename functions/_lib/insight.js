@@ -3,7 +3,7 @@
 
 import { kindOf, kindLabel, KINDS } from "./sources.js";
 import { compareFacts } from "./facts.js";
-import { quoteFor, nameVariants } from "./quotes.js";
+import { quoteFor, nameVariants, cutAtOthers } from "./quotes.js";
 import { buildMe, findInAnswers } from "./me.js";
 
 export { quoteFor, buildMe, findInAnswers };
@@ -157,6 +157,7 @@ export function buildMarket(results, history, opts = {}) {
       (sum, a) => sum + (models.find((m) => m.id === a.model)?.weight || 0),
       0,
     );
+    const otherNames = (self) => allIds.filter((x) => x !== self).map((x) => entityIndex.get(x)?.name || "");
     const othersIn = (a) => a.shops.filter((x) => x.id !== id).map((x) => entityIndex.get(x.id)?.name || "");
     const quoteIn = (a, len) => quoteFor(byModel.get(a.model)?.response_text, e.name, len, othersIn(a));
     const quotes = namedBy.map((a) => ({ model: a.model, text: quoteIn(a) })).filter((q) => q.text);
@@ -164,7 +165,7 @@ export function buildMarket(results, history, opts = {}) {
     // 앱·사이트(예약 앱, 지도 등)는 영업 정보가 없으니 비교하지 않는다. 그 문단의 시간은 다른 병원 이야기다.
     const facts = isPlatform(displayName(e.name))
       ? []
-      : compareFacts(namedBy.map((a) => ({ model: a.model, text: quoteIn(a, 400) })).filter((q) => q.text));
+      : compareFacts(namedBy.map((a) => ({ model: a.model, text: cutAtOthers(quoteIn(a, 400), e.name, otherNames(id)) })).filter((q) => q.text));
     const points = trendOf(id, namedBy.length);
     const fw = fourWeeks.get(id) || { mentions: 0, trials: 0 };
     return {

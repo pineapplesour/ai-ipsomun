@@ -34,6 +34,13 @@ const UNSURE = /확인\s?(?:이\s?)?필요|확인해\s?(?:보|주)|여부|불확
 // 조건·가정·추천으로 말한 문장은 그 가게가 연다고 단정한 게 아니라서 '문 엶'으로 읽지 않는다(시간 값은 그대로 읽는다)
 const IFSAY = /찾는다면|찾으면|찾을\s?때|둘\s?때|두고\s?있다면|(?:진료|영업|운영|방문)\s?시(?![간각])|원하면|원한다면|원할\s?때|필요하면|필요할\s?때|필요한\s?경우|가야\s?한다면|급할\s?때|(?:이)?라면(?=\s|$)|싶다면|경우에는?|후보/;
 const START = /(\d{1,2}):(\d{2})\s?(?:시작|오픈)/;
+// "오후 1시 ~ 2시가 휴게시간", "점심 13:00~14:00", "1시 30분부터 2시 30분까지 쉬는 시간"은 영업시간이 아니다
+const BREAK_AFTER = /^\s?(?:[이가에은는]|까지)?\s?(?:휴게|쉬는\s?시간|점심|브레이크|쉬어요|쉽니다|쉼)/;
+const BREAK_BEFORE = /(?:휴게\s?시간|점심(?:\s?시간)?|브레이크\s?타임|쉬는\s?시간)\s?(?:은|는|이|:)?\s?$/;
+// "12월 25일 금요일도 휴무", "12월 24일 목요일은 오후 1시까지"는 그날 하루 이야기라 매주 요일 정보로 읽지 않는다
+const DATED = /\d{1,2}\s?월\s?\d{1,2}\s?일\s?\(?[월화수목금토일](?:요일)?/;
+// "단독 이비인후과 의원은 일요일 휴무인 경우가 많아"처럼 가게 하나가 아니라 일반론으로 말한 문장
+const GENERIC = /경우가\s?(?:많|있|대부분|흔)|대부분의?\s|일반적으로|보통\s(?:은|의)?/;
 const CLOSED = /휴진(?!\s?없)|휴무(?!\s?없)|쉽니다|쉬어요|문을 닫/;
 const OPEN = /진료|영업|운영|문을 열/;
 
@@ -50,7 +57,18 @@ function timeOf(raw) {
   const clause = raw.replace(/자정/g, "24시").replace(/정오/g, "12시");
   const found = [];
   const r = clause.match(RANGE);
-  if (r && Number(r[1]) <= 24 && Number(r[3]) <= 24) found.push({ value: `${hhmm(r[1], r[2])}~${hhmm(r[3], r[4])}`, at: r.index, end: r.index + r[0].length });
+  if (r && Number(r[1]) <= 24 && Number(r[3]) <= 24) {
+    // "평일 오후 6~11시"처럼 범위 앞에 오전·오후가 붙으면 두 시각 모두에 적용한다(시계 모양 "18:00~23:00"은 그대로)
+    const ampm = r[2] || r[4] ? null : clause.slice(Math.max(0, r.index - 4), r.index).match(/(오전|오후|아침|낮|저녁|밤|새벽)\s?$/)?.[1];
+    let value = `${hhmm(r[1], r[2])}~${hhmm(r[3], r[4])}`;
+    if (ampm) {
+      const from = k24(ampm, r[1]);
+      let to = k24(ampm, r[3]);
+      if (to < from && Number(r[3]) < 12) to = k24("오후", r[3]);
+      value = `${from}~${to}`;
+    }
+    found.push({ value, at: r.index, end: r.index + r[0].length });
+  }
   const k = clause.match(KRANGE);
   if (k) {
     const from = k24(k[1], k[2], k[3], k[4]);
@@ -66,7 +84,7 @@ function timeOf(raw) {
   const c = clause.match(CUNTIL);
   if (c && !found.some((f) => f.at <= c.index && c.index < f.end)) found.push({ value: `~${hhmm(c[1], c[2])}`, at: c.index, end: c.index + c[0].length });
   found.sort((x, y) => x.at - y.at);
-  return found[0] || null;
+  return found[0] || null; // { value, at, end }
 }
 
 function daysIn(text) {
@@ -78,7 +96,16 @@ function daysIn(text) {
 // "월·수요일은 저녁 9시까지 진료하고 일요일에도 진료합니다"처럼 한 조각에 요일이 여럿이면
 // 시간 앞에 나온 요일에만 그 시간을 붙이고, 뒤에 나온 요일은 남은 말로 다시 읽는다
 function readClause(clause, out) {
-  const t = timeOf(clause);
+  if (DATED.test(clause) || GENERIC.test(clause)) return;
+  let t = timeOf(clause);
+  // 휴게시간은 건너뛰고 그 뒤 말을 다시 읽는다
+  while (t && (BREAK_AFTER.test(clause.slice(t.end)) || BREAK_BEFORE.test(clause.slice(Math.max(0, t.at - 12), t.at)))) {
+    const rest = clause.slice(t.end);
+    const n = timeOf(rest);
+    if (!n) return;
+    clause = rest;
+    t = n;
+  }
   if (t) {
     const before = daysIn(clause.slice(0, t.end));
     if (!before.length && !daysIn(clause).length && HOURS_WORD.test(clause) && /\d:\d{2}|시/.test(t.value) && t.value.includes("~") && !t.value.startsWith("~")) {
@@ -121,20 +148,30 @@ export function factsOf(text, { withSrc = false } = {}) {
   // 전화번호는 "02.704.7575", "02 704 7575"도 같은 모양(02-704-7575)으로 맞춰 비교한다
   for (const m of text.matchAll(/(?<!\d)(0\d{1,2})[-.\s](\d{3,4})[-.\s](\d{4})(?!\d)/g)) out.push({ key: "전화", value: `${m[1]}-${m[2]}-${m[3]}`, src: around(text, m.index, m[0].length) });
   // 도로명 + 건물번호. "예약으로 24시간"처럼 조사 "으로"로 끝나는 말과 뒤에 시간·단위가 붙은 숫자는 주소가 아니다.
-  for (const m of text.matchAll(/([가-힣]+\d*(?<!으)(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)(?!\d|\s?(?:시|분|개|곳|명|년|월|일|위|층|번째|%|km|m\b|대|살|세|회|건|원|만|천))/g)) {
+  for (const m of text.matchAll(/([가-힣]+\d*(?<!으)(?:대로|로|길))\s?(\d+(?:번길\s?\d+)?(?:-\d+)?)(?!\d|:|\s?(?:시|분|개|곳|명|년|월|일|위|층|번째|%|km|m\b|대|살|세|회|건|원|만|천))/g)) {
     // "해양로195번길 180"처럼 번길 주소는 도로명에 번길을 붙여 쓴다
     const [road, num] = [m[1], m[2].replace(/\s+/g, "")];
+    // "대체로 09", "주로 3" 같은 부사는 도로명이 아니다
+    if (/^(?:대체|주|새|바|따|별도|실제|정기적으|추가|무료|우선|최대|최소|기본)로$/.test(road)) continue;
     const value = /번길/.test(num) ? num.replace(/^(\d+번길)(\d.*)$/, `${road}$1 $2`) : `${road} ${num}`;
     out.push({ key: "주소", value, src: around(text, m.index, m[0].length) });
   }
   // "토·일 10:00", "월·수요일"처럼 가운뎃점으로 묶은 요일은 가운뎃점에서 끊기지 않게 "토요일 일 10:00"으로 편다
   // "수~일 10:00"처럼 월요일로 시작하지 않는 요일 범위도 요일 하나하나로 편다(월~금, 월~토, 월~일은 DAYS가 읽는다)
   const joined = text
+    // "평일(수·일 변동 확인 필요)"처럼 괄호 속 '확인 필요' 말은 요일 정보로 읽지 않는다
+    .replace(/\([^)]*(?:확인|변동|문의)[^)]*\)/g, "")
+    // "토·일·공휴일 오전 9시~오후 6시": 공휴일 앞 요일 한 글자도 요일로 읽게 "일요일 공휴일"로 편다
+    .replace(/(?<![가-힣])([월화수목금토일])·(?=공휴일)/g, "$1요일\u200b ")
+    // "월요일부터 목요일까지"는 "월~목"으로 줄여 아래 요일 범위 규칙으로 읽는다
+    .replace(/(?<![가-힣])([월화수목금토일])요일\s?부터\s?([월화수목금토일])요일\s?까지/g, "$1~$2")
+    // "월~목", "월~수"처럼 금요일 앞에서 끝나는 월요일 시작 범위는 요일 하나하나로 편다(월~금·월~토·월~일은 DAYS가 읽는다)
+    .replace(/(?<![가-힣])월(?:요일)?\s?~\s?([화수목])(?:요일)?(?=[\s\d(은는에도]|$)/g, (all, b) => WEEK.slice(0, WEEK.indexOf(b) + 1).split("").map((d) => `${d}요일\u200b `).join(""))
     .replace(/(?<![가-힣])([화수목금토])(?:요일)?\s?~\s?([수목금토일])(?:요일)?(?=[\s\d(]|$)/g, (all, a, b) => {
       const [i, j] = [WEEK.indexOf(a), WEEK.indexOf(b)];
       return j > i ? WEEK.slice(i, j + 1).split("").map((d) => `${d}요일\u200b `).join("") : all;
     })
-    .replace(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:·|\/|,\s?)(?=[월화수목금토일](?:요일)?(?:[은는에도과및,·/\s\d(~)]|$))/g, "$1요일\u200b ");
+    .replace(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:·|\/|,\s?)(?=[월화수목금토일](?:요일)?(?:[은는에도과및,·/\s\d(~)\u200b]|$))/g, "$1요일\u200b ");
   for (const clause of joined.split(/[,.;·]|\s및\s/)) {
     const before = out.length;
     readClause(clause, out);
@@ -157,10 +194,12 @@ export function factsOf(text, { withSrc = false } = {}) {
 // 근거로 보여 줄 때는 편 요일을 원문에 가까운 모양(토·일, 수~일)으로 되돌린다
 function unjoin(clause) {
   return clause
-    .replace(/((?:[월화수목금토일]요일\u200b )+)([월화수목금토일])(?:요일\u200b ?|(요일))?/g, (all, head, last, suffix) => {
+    .replace(/((?:[월화수목금토일]요일\u200b )+)([월화수목금토일])(?:요일\u200b ?|(요일))?/g, (all, head, last, suffix, at, str) => {
       const ds = [...(head.match(/[월화수목금토일](?=요일)/g) || []), last];
       const run = ds.length > 2 && ds.every((d, k) => k === 0 || WEEK.indexOf(d) === WEEK.indexOf(ds[k - 1]) + 1);
-      return `${run ? `${ds[0]}~${last}` : ds.join("·")}${suffix || ""}`;
+      // "토·일·공휴일"처럼 바로 뒤에 말이 붙으면 가운뎃점을 되살린다
+      const glue = !suffix && /[가-힣]/.test(str[at + all.length] || "") ? "·" : "";
+      return `${run ? `${ds[0]}~${last}` : ds.join("·")}${suffix || ""}${glue}`;
     })
     .replace(/\s{2,}/g, " ")
     .trim();

@@ -21,8 +21,8 @@ export function nameVariants(name) {
 }
 
 // 이름 앞에 다른 글자가 붙어 있으면(예: "메세나연세소아과"에서 "연세소아과") 같은 가게로 보지 않는다
-function nameIndex(text, v) {
-  let from = 0;
+function nameIndex(text, v, start = 0) {
+  let from = start;
   while (true) {
     const i = text.indexOf(v, from);
     if (i < 0) return -1;
@@ -111,3 +111,18 @@ export function quoteFor(responseText, name, maxLen = 160, otherNames = []) {
   return fallback;
 }
 
+
+// 영업 정보를 읽을 문단에서 우리 가게 이름 뒤에 다른 가게 이름이 나오면 거기서 끊는다.
+// "…클리닉도 운영합니다. 새하늘이비인후과의원(동일로 1548)도…"의 주소는 다른 가게 것이다.
+export function cutAtOthers(text, name, otherNames = []) {
+  if (!text) return text;
+  const variants = nameVariants(name);
+  const others = otherNames.flatMap(nameVariants).filter((o) => !variants.some((v) => v.includes(o) || o.includes(v)));
+  const own = Math.max(0, firstIndex(text, variants));
+  let cut = text.length;
+  for (const o of others) {
+    const i = nameIndex(text, o, own + 1);
+    if (i >= 0) cut = Math.min(cut, i);
+  }
+  return text.slice(0, cut).trim();
+}

@@ -43,3 +43,11 @@ test("목록에 없는 가게 이름이 AI가 읽은 페이지 제목에 있으�
   ]);
   assert.equal(findInAnswers(results, { shops: [] }, "없는가게").pages.length, 0);
 });
+
+test("영업 정보 문단은 우리 가게 이름 뒤 다른 가게 이름에서 끊는다", async () => {
+  const { cutAtOthers } = await import("../functions/_lib/quotes.js");
+  const text = "하나이비인후과의원은 동일로 1405에 있고 수면검사를 합니다. 새하늘이비인후과의원(동일로 1548)도 수면 검사를 합니다.";
+  assert.equal(cutAtOthers(text, "하나이비인후과의원", ["새하늘이비인후과의원", "노원하나이비인후과"]), "하나이비인후과의원은 동일로 1405에 있고 수면검사를 합니다.");
+  // 우리 이름을 품은 이름(노원하나이비인후과)은 다른 가게로 보지 않는다
+  assert.equal(cutAtOthers("하나이비인후과의원 동일로 1405", "하나이비인후과의원", []), "하나이비인후과의원 동일로 1405");
+});

@@ -161,3 +161,33 @@ test("병원·동물병원 업종은 인스타그램·유튜브와 기사 할 �
   assert.equal(laterFor("places-cafes").size, 0);
   assert.equal(laterFor("services-beauty-hair").size, 0);
 });
+
+test("범위 앞 오전·오후는 두 시각 모두에 붙인다", () => {
+  assert.deepEqual(factsOf("경기도 안내 기준 진료시간은 평일 오후 6~11시"), [{ key: "평일", value: "18:00~23:00" }]);
+  assert.deepEqual(factsOf("토요일 오전 9~12시 진료"), [{ key: "토요일", value: "09:00~12:00" }]);
+  // 시계 모양은 그대로
+  assert.deepEqual(factsOf("평일 오후 13:00~18:00 진료"), [{ key: "평일", value: "13:00~18:00" }]);
+  // 끝 시각만 말한 AI와 같은 끝 시각이면 엇갈림이 아니다
+  const r = compareFacts([{ model: "a", text: "평일 오후 6~11시 진료" }, { model: "b", text: "평일은 저녁 11시까지 야간진료" }]);
+  assert.equal(r[0].conflict, false);
+});
+
+test("휴게시간·특정 날짜·일반론은 영업 정보로 읽지 않는다", () => {
+  assert.deepEqual(factsOf("월요일부터 목요일까지는 오후 1시 ~ 2시가 휴게시간이에요"), []);
+  assert.deepEqual(factsOf("평일에는 오후 1시 30분부터 2시 30분까지 쉬는 시간입니다"), []);
+  assert.deepEqual(factsOf("매일 09:00~22:00(점심 13:00~14:00) 운영"), [{ key: "매일", value: "09:00~22:00" }]);
+  assert.deepEqual(factsOf("12월 25일 금요일도 휴무로 안내돼 있습니다"), []);
+  assert.deepEqual(factsOf("12월 24일 목요일은 오후 1시까지 진료하는 것으로 안내돼 있어"), []);
+  assert.deepEqual(factsOf("단독 이비인후과 의원은 일요일 휴무인 경우가 많아"), []);
+  assert.deepEqual(factsOf("월~금은 대체로 09:00~18:30이고"), [{ key: "평일", value: "09:00~18:30" }]);
+  assert.deepEqual(factsOf("평일(수·일 변동 확인 필요)과 토·일 09:00~13:30 운영").map((f) => f.key), ["평일", "토요일", "일요일"]);
+  assert.deepEqual(factsOf("월요일부터 목요일까지 09:00~19:00 진료").map((f) => f.key), ["월요일", "화요일", "수요일", "목요일"]);
+});
+
+test("토·일·공휴일처럼 공휴일과 묶은 요일도 읽는다", () => {
+  assert.deepEqual(factsOf("토·일·공휴일 오전 9시~오후 6시예요"), [
+    { key: "토요일", value: "09:00~18:00" },
+    { key: "일요일", value: "09:00~18:00" },
+    { key: "공휴일", value: "09:00~18:00" },
+  ]);
+});
