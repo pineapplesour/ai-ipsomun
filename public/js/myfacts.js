@@ -10,16 +10,21 @@ export function factsBlock(shop, modelName, gaps) {
     if (!shop.namedBy.length) return "";
     return html`<p class="notice info">이번 주 우리 가게를 꼽은 AI ${shop.namedBy.length}곳 모두 전화번호, 주소, 영업시간을 말하지 않았어요. 이름만으로는 손님이 언제 어디로 가야 할지 알기 어려워요.</p>`;
   }
-  const rows = shop.facts.map(
-    (f) => html`<li class="${f.conflict ? "clash" : ""}">
+  const row = (f) =>
+    html`<li class="${f.conflict ? "clash" : ""}">
       <span class="fk">${f.key}${f.conflict ? raw(`<span class="badge down">AI마다 달라요</span>`) : ""}</span>
       <span class="fv">${raw(f.values.map((v) => html`<span class="${f.conflict && v.value === "문 엶" ? "soft" : ""}"><b>${factText(v.value)}</b> <span class="by">${v.models.map((x) => modelName[x]).join(", ")}</span>${f.conflict && v.value === "문 엶" ? raw(` <span class="by">(시간을 말하지 않음, 엇갈림으로 세지 않음)</span>`) : ""}</span>`).join(""))}</span>
       ${raw(proofOf(f, modelName))}
-    </li>`,
-  );
-  return html`<ul class="facts">${raw(rows.join(""))}</ul>
+    </li>`;
+  // 엇갈린 항목이 있으면 그것만 위에 두고, 엇갈리지 않은 항목은 접어 둔다(휴대폰에서 길지 않게)
+  const clash = shop.facts.filter((f) => f.conflict);
+  const calm = shop.facts.filter((f) => !f.conflict);
+  const list = clash.length
+    ? html`<ul class="facts">${raw(clash.map(row).join(""))}</ul>${calm.length ? raw(html`<details class="pages-more"><summary>엇갈리지 않은 정보 ${calm.length}가지 더 보기</summary><ul class="facts">${raw(calm.map(row).join(""))}</ul></details>`) : ""}`
+    : html`<ul class="facts">${raw(calm.map(row).join(""))}</ul>`;
+  return html`${raw(list)}
     ${raw(silent)}
-    <p class="meta">AI 답 원문에서 전화번호, 주소, 요일별 시간을 정해 둔 모양으로 뽑아 모았어요. "AI가 쓴 문장"을 누르면 값을 읽어 낸 원문이 보여요. 실제 답 원문으로 점검한 정확도는 README에 적어 두었어요.</p>`;
+    <p class="meta">AI 답 원문에서 전화번호, 주소, 요일별 시간을 정해 둔 모양으로 뽑아 모았어요. "AI가 쓴 문장"을 누르면 값을 읽어 낸 원문이 보여요. <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">AI 답 원문 223개 값과 하나씩 대조한 결과</a>도 공개해 두었어요.</p>`;
 }
 
 // 값마다 AI가 실제로 쓴 문장(근거). 엇갈린 항목은 펼쳐 둔다.
@@ -44,8 +49,7 @@ export function draftBlock(m, shop) {
   lines.push(...fill);
   for (const w of words) lines.push(`- ${w}: (해당하면 사실대로 한 줄, 아니면 이 줄 지우기)`);
   const text = lines.join("\n");
-  return html`<h3 class="subhead">소개 글에 채울 칸</h3>
-    <p class="meta">AI끼리 엇갈리거나 AI 답에 빠진 정보, AI가 다른 가게를 소개할 때만 쓴 말을 빈칸으로 모았어요. 사실대로 채워 네이버 플레이스·홈페이지 소개 글에 붙여 넣으세요.</p>
+  return html`<p class="meta">AI끼리 엇갈리거나 AI 답에 빠진 정보, AI가 다른 가게를 소개할 때만 쓴 말을 빈칸으로 모았어요. 사실대로 채워 네이버 플레이스·홈페이지 소개 글에 붙여 넣으세요.</p>
     <pre class="draft" id="draft">${text}</pre>
     <button class="btn secondary small" type="button" data-act="copy-draft">빈칸 목록 복사</button>`;
 }

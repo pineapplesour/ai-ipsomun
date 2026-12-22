@@ -1,7 +1,7 @@
 // 우리 가게 점검표: 위에는 꼽은 AI·지난주 변화·이번 주 할 일만, 나머지는 접힌 묶음으로
 import { html, raw, weekLabel, shortDate, josa, factText } from "./ui.js";
 import { factsBlock, draftBlock, traitsBlock } from "./myfacts.js";
-import { lastCheck, myLog, weeksBars, checkKey, loadChecks } from "./mylog.js";
+import { followUp, myLog, weeksBars, checkKey, loadChecks } from "./mylog.js";
 
 export function meCard(m, shop, modelName) {
   const okModels = m.answers.filter((a) => a.ok).map((a) => a.model);
@@ -14,12 +14,12 @@ export function meCard(m, shop, modelName) {
     const on = shop.namedBy.includes(x.id);
     const ok = okModels.includes(x.id);
     const sub = !ok ? "답 없음" : on ? `${shop.ranks[x.id]}번째로 꼽음` : "빠뜨림";
-    // 이름 옆 %: GenRank.com 지역 지수가 이 AI 답에 주는 비중(꼽힌 AI가 얼마나 무게 있는지 함께 보이게)
-    const w = Number.isFinite(x.weight) ? html` <span class="w" title="GenRank.com 지역 지수에서 ${x.name} 답이 차지하는 비중">${Math.round(x.weight * 100)}%</span>` : "";
+    // 이름 옆 %: GenRank.com이 지역 순위를 낼 때 이 AI 답을 치는 무게(꼽힌 AI가 얼마나 무게 있는지 함께 보이게)
+    const w = Number.isFinite(x.weight) ? html` <span class="w" title="GenRank.com이 지역 순위를 낼 때 ${x.name} 답을 치는 무게">${Math.round(x.weight * 100)}%</span>` : "";
     return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}${raw(w)}</b>${sub}</div>`;
   });
   const weightNote = m.models.some((x) => Number.isFinite(x.weight))
-    ? html`<p class="meta pill-note">AI 이름 옆 %는 GenRank.com이 지역 지수를 낼 때 그 AI 답을 얼마나 무겁게 치는지예요. 많이 쓰이는 AI일수록 커요.</p>`
+    ? html`<p class="meta pill-note">%는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 많이 쓰는 AI일수록 커요.</p>`
     : "";
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
@@ -32,7 +32,8 @@ export function meCard(m, shop, modelName) {
     .join("");
   const fw = shop.trials4w ? html`GenRank.com의 최근 4주 집계로는 AI 답 ${shop.trials4w}번 가운데 ${shop.mentions4w}번 이름이 나왔어요.` : "";
 
-  const facts = factsBlock(shop, modelName, m.me.factGaps) + draftBlock(m, shop);
+  const facts = factsBlock(shop, modelName, m.me.factGaps);
+  const draft = draftBlock(m, shop);
   const factHint = shop.factClash.length
     ? html`<span class="badge down">${shop.factClash.join(", ")} AI마다 달라요</span>`
     : n > 0 && m.me.factGaps?.hours
@@ -52,21 +53,23 @@ export function meCard(m, shop, modelName) {
   return html`
     <section class="card me" id="me">
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
+      ${raw(followUp(m, shop))}
       <p class="big">${raw(big)}</p>
       <div class="ai-row">${pills.map(raw)}</div>
       ${raw(weightNote)}
       ${shop.factClash.length ? raw(html`<p class="notice warn">AI끼리 우리 가게 <b>${shop.factClash.join(", ")}</b> 정보를 서로 다르게 말하고 있어요. <a href="#facts" data-open="facts">어떻게 다른지 보기</a></p>`) : ""}
       ${raw(movedLine(m.me.moved, modelName))}
-      ${raw(lastCheck(m, shop))}
 
       <h3 class="subhead" id="todo">이번 주 할 일</h3>
       <p class="meta">${m.me.missing.length
-        ? "우리 가게를 빠뜨린 AI가 이번 주 답하기 전에 읽은 곳 가운데 사장님이 직접 고칠 수 있는 곳부터 골랐어요. 여기에 정보가 없다는 것만이 빠진 이유라고 단정할 수는 없어요."
+        ? "우리 가게를 빠뜨린 AI가 이번 주 읽은 곳 가운데 사장님이 직접 고칠 수 있는 곳부터예요. 빠진 이유가 이것뿐이라고 단정할 수는 없어요."
         : "이번 주에는 모든 AI가 우리 가게를 꼽았어요. 지금 정보가 계속 맞게 남도록 AI가 많이 읽는 곳을 확인해요."}</p>
       ${raw(todoList(m, m.me.todo, modelName, shop.slug, shop.id))}
+      <p class="meta">한 일을 체크해 두면 다음 주 이 점검표 맨 위에 '한 일 → 꼽은 AI 수, 엇갈렸던 정보가 맞춰졌는지'가 나와요(이 기기에만 저장).</p>
 
       <div class="groups">
         ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: factsOpen }))}
+        ${draft ? raw(group({ title: "소개 글에 채울 칸", hint: "복사해서 채우기", body: draft })) : ""}
         ${raw(group({ title: "AI가 우리 가게를 소개한 말", hint: shop.quotes.length ? `AI ${shop.quotes.length}곳의 문장` : "소개 문장 없음", body: quotes + traitsBlock(m.me.traits, true), open: shop.quotes.length > 0 && !factsOpen }))}
         ${raw(group({ title: "주별 변화와 대신 꼽힌 곳", hint: trendHint, body:
           weeksBars(shop.trend, m.week.start, m.models.length) + (fw ? html`<p class="meta">${raw(fw)}</p>` : "") +
