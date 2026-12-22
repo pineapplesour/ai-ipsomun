@@ -1,25 +1,33 @@
 // 이 기기에 남기는 점검 기록: 할 일 체크, 주별 "내가 한 일 → AI 반응", 지난 점검 비교, 주별 막대(GenRank.com이 기록한 주 수만큼)
 import { html, raw, shortDate, esc } from "./ui.js";
 
-// 지난주에 체크해 둔 할 일과 이번 주 변화를 나란히 보여 준다
-export function lastCheck(m, shop) {
-  const prefix = `todo:${m.question.slug}:${shop.slug}:`;
-  let best = null;
+// 고친 뒤 확인: 이 기기에 남은 지난 점검(한 일·그때 꼽은 AI·엇갈린 정보)과 이번 주 결과를 점검표 맨 위에 나란히 둔다
+export function followUp(m, shop) {
+  let all = {};
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith(prefix)) continue;
-      const week = k.slice(prefix.length);
-      if (week >= m.week.start) continue;
-      if (!best || week > best.week) best = { week, done: Object.values(JSON.parse(localStorage.getItem(k) || "{}")).filter(Boolean).length };
-    }
+    all = JSON.parse(localStorage.getItem(logKey(m, shop.slug)) || "{}");
   } catch {
     return "";
   }
-  if (!best) return "";
-  const then = shop.trend?.find((p) => p.week === best.week)?.count;
-  const change = then === undefined ? "" : ` · 그 주 AI ${then}곳 → 이번 주 ${shop.namedBy.length}곳`;
-  return html`<p class="notice info">지난 점검(${shortDate(best.week)} 주): 할 일 ${best.done}개 체크${change}</p>`;
+  const week = Object.keys(all).filter((w) => w < m.week.start).sort().at(-1);
+  if (!week) return "";
+  const e = all[week];
+  const thenAi = e.ai ?? shop.trend?.find((p) => p.week === week)?.count;
+  const lines = [];
+  lines.push(e.done?.length ? html`한 일: <b>${e.done.join(", ")}</b>` : "체크한 할 일 없음");
+  // GenRank.com 기록으로 같은 주 비교(movedLine)가 이미 보이면 AI 수·AI 이름 줄은 겹치므로 빼고 한 일·엇갈림만 둔다
+  const sameAsMoved = m.me?.moved?.week === week;
+  if (!sameAsMoved && thenAi !== undefined) lines.push(html`꼽은 AI <b>${thenAi}곳 → 이번 주 ${shop.namedBy.length}곳</b>`);
+  if (!sameAsMoved && Array.isArray(e.named)) {
+    const added = shop.namedBy.filter((x) => !e.named.includes(x)).map((x) => m.models.find((y) => y.id === x)?.name || x);
+    const dropped = e.named.filter((x) => !shop.namedBy.includes(x)).map((x) => m.models.find((y) => y.id === x)?.name || x);
+    if (added.length) lines.push(html`새로 꼽은 AI: ${added.join(", ")}`);
+    if (dropped.length) lines.push(html`빠진 AI: ${dropped.join(", ")}`);
+  }
+  for (const k of e.clash || []) {
+    lines.push(shop.factClash.includes(k) ? html`엇갈렸던 ${k}: <b class="down">아직 AI마다 달라요</b>` : html`엇갈렸던 ${k}: <b class="up">이번 주에는 같게 말해요</b>`);
+  }
+  return html`<div class="notice info followup"><b>지난 점검(${shortDate(week)} 주) 뒤 달라진 것</b><ul>${raw(lines.map((l) => `<li>${l}</li>`).join(""))}</ul></div>`;
 }
 
 // 이 기기에 남기는 "내가 한 일 → AI 반응" 주별 기록
@@ -56,7 +64,7 @@ export function myLog(m, meKey) {
 }
 
 export function weeksBars(trend, thisWeek, total) {
-  if (!trend?.length) return `<p class="meta">GenRank.com에 이 가게의 주별 기록이 아직 없어요. 이번 주부터 쌓여요.</p>`;
+  if (!trend?.length) return `<p class="meta">주별 기록 없음: GenRank.com이 이 가게의 주별 기록을 아직 주지 않았어요. 이 기기에서 매주 열어 보면 '내 점검 기록'에 AI 수가 쌓여요.</p>`;
   const cols = trend
     .map((p) => {
       const h = Math.max(3, Math.round((p.count / total) * 40));
@@ -87,5 +95,7 @@ export function recordMyWeek(m, mine, meParam) {
   const checks = loadChecks(m, meKey);
   const done = (m.me.todo || []).filter((_, i) => checks[i]).map((t) => t.label);
   const ai = mine ? mine.namedBy.length : m.found ? m.found.answers.length : undefined;
-  saveLog(m, meKey, { ai, done });
+  // 다음 주 '고친 뒤 확인'에 쓰려고 이번 주 꼽은 AI와 엇갈린 정보도 남긴다
+  const extra = mine ? { named: mine.namedBy, clash: mine.factClash } : {};
+  saveLog(m, meKey, { ai, done, ...extra });
 }

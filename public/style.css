@@ -284,3 +284,5 @@ details.fold[open] > summary { margin-bottom: 16px; }
 .picker .chip.none[aria-pressed="true"] { background: var(--blue500); color: #fff; border-color: var(--blue500); }
 
 .facts .fv .soft b { color: var(--grey600); font-weight: 600; }
+.followup ul { margin: 6px 0 0; padding-left: 18px; }
+.followup li { margin: 2px 0; }
