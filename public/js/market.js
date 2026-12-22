@@ -93,7 +93,7 @@ export function renderMarket(root, m, { me }) {
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. 같은 질문에 AI 6곳이 이번 주에 한 답을 모아 보여 줄 뿐이에요.</p>
-      <p>AI 이름 옆 %는 GenRank.com 지역 지수가 그 AI에 주는 비중이에요. 문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요.</p>
+      <p>AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요. 전화·주소·영업시간 뽑기는 <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">8개 지역·업종 AI 답 원문 223개 값과 대조</a>해 두었어요.</p>
       <p>출처: GenRank.com · <a href="${questionUrl}" target="_blank" rel="noopener">이 질문의 원문 답변</a> · <a href="${categoryUrl}" target="_blank" rel="noopener">${m.region.label} ${m.leaf.name} 순위</a> · 측정 ${weekLabel(m.week.start)}, 방법론 v${m.week.methodology || "-"} · 불러온 시각 ${dateTime(m.data.savedAt)}</p>
     </footer>
   `;
@@ -169,9 +169,9 @@ function answersCard(m, modelName, mine, open) {
         })
         .join("")}${more > 0 ? `<li class="more-n">+${more}곳</li>` : ""}</ol>`;
     }
-    return html`<article class="ai-card"><header><b>${x.name}</b><span>지수 반영 ${Math.round(x.weight * 100)}%</span></header>${raw(body)}</article>`;
+    return html`<article class="ai-card"><header><b>${x.name}</b><span>순위에 치는 무게 ${Math.round(x.weight * 100)}%</span></header>${raw(body)}</article>`;
   });
-  const note = html`<p class="meta">AI 이름 옆 %는 GenRank.com이 지역 지수를 계산할 때 그 AI 답에 주는 비중이에요. 비중이 클수록 그 AI에서 꼽히는 것이 지수에 크게 반영돼요.</p>`;
+  const note = html`<p class="meta">AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 무게가 큰 AI에서 꼽힐수록 순위에 크게 반영돼요.</p>`;
   return fold({ title: "AI마다 꼽은 곳이 달라요", lead: line + note, body: html`<div class="ai-cards">${cards.map(raw)}</div>`, open });
 }
 
@@ -183,9 +183,11 @@ function consensusCard(m, named, mine, open) {
     const badge = c && c.kind !== "same" ? html`<span class="badge ${c.kind}">${typeof CHANGE_TEXT[c.kind] === "function" ? CHANGE_TEXT[c.kind](c.diff) : CHANGE_TEXT[c.kind]}</span>` : "";
     const dots = m.models.map((x) => `<i class="${s.namedBy.includes(x.id) ? "on" : ""}"></i>`).join("");
     const sub = s.trials4w ? `최근 4주 AI 답 ${s.trials4w}번 중 ${s.mentions4w}번` : "최근 4주 기록 없음";
+    // GenRank.com 주별 기록은 상위 10곳만 준다: 기록이 없는 가게는 '변화 없음'이 아니라 '기록 없음'으로
+    const noTrend = !s.trend && !s.platform ? html` · 주별 기록 없음` : "";
     return html`<li>
       <span class="name ${mine && mine.id === s.id ? "mine" : ""}">${s.name}${raw(badge)}${s.factClash?.length ? raw(html`<span class="badge clash">${s.factClash[0]} 정보 엇갈림</span>`) : ""}</span>
-      <span class="sub">${sub}</span>
+      <span class="sub">${sub}${noTrend}</span>
       <span class="right"><span class="dots" aria-label="AI ${total}곳 중 ${s.namedBy.length}곳">${raw(dots)}</span><br><span class="meta">${s.namedBy.length}/${total}</span></span>
     </li>`;
   };
@@ -197,7 +199,7 @@ function consensusCard(m, named, mine, open) {
       ${rest.length ? raw(html`<details class="more"><summary class="chip">나머지 ${rest.length}곳 더 보기</summary><ul class="rows">${rest.map((s) => raw(row(s)))}</ul></details>`) : ""}
       ${gone.length ? raw(html`<p class="meta">지난주에는 꼽혔지만 이번 주 빠진 곳: ${gone.map((s) => s.name).join(", ")}</p>`) : ""}
       ${platforms.length ? raw(html`<p class="meta">가게가 아닌 앱·사이트도 꼽혔어요: ${platforms.map((s) => s.name).join(", ")}</p>`) : ""}
-      <p class="meta">지난주 대비 표시는 GenRank.com이 주별 기록을 주는 상위 가게에만 붙어요.</p>`;
+      <p class="meta">지난주 대비 표시는 GenRank.com이 주별 기록을 주는 상위 10곳에만 붙어요. 그 밖의 가게는 '주별 기록 없음'으로 적었어요.</p>`;
   return fold({ title: "여러 AI가 함께 꼽은 곳", lead: "점 하나가 AI 한 곳이에요. 많은 AI가 함께 꼽을수록 손님이 어느 AI에 물어도 만날 가능성이 커요.", body, open });
 }
 
