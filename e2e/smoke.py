@@ -17,6 +17,10 @@ _named = [x for x in _m["shops"] if x["namedBy"] and not x["platform"]]
 _clash = [x for x in _named if x["factClash"]]
 ME = (_clash or _named)[0]["slug"]
 HAS_CLASH = bool(_clash)
+_me = next(x for x in _named if x["slug"] == ME)
+ME_NAMED, ME_CLASH = _me["namedBy"], _me["factClash"]
+import datetime
+PREV_WEEK = (datetime.date.fromisoformat(_m["week"]["start"]) - datetime.timedelta(days=7)).isoformat()
 CHROME = os.path.expanduser("~/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome")
 fails, errs = [], []
 
@@ -71,15 +75,19 @@ with sync_playwright() as p:
         check(pg.locator("details#more-all[open]").count() == 0, f"{name}: 동네 전체 결과는 접혀 있음")
         check(pg.locator("#me #draft").count() == 1, f"{name}: 소개 글에 채울 칸")
         pg.locator("#me .todo input").first.check()
+        # 고친 뒤 확인: 지난주에 이 기기로 점검했던 기록을 시험으로 넣고(한 일 1개, 그때 꼽은 AI 1곳, 엇갈린 정보) 맨 위 상자를 본다
+        pg.evaluate("""([key, week, named, clash]) => localStorage.setItem(key, JSON.stringify({[week]: {ai: named.length, done: ["네이버 플레이스 확인하기"], named, clash}}))""",
+                    [f"log:{_m['question']['slug']}:{ME}", PREV_WEEK, ME_NAMED[:1], ME_CLASH or ["영업시간"]])
         pg.reload()
         pg.wait_for_selector("#me .todo", timeout=20000)
         check(pg.locator("#me .todo input").first.is_checked(), f"{name}: 할 일 체크가 새로고침 뒤에도 남음")
+        check(pg.locator("#me .followup li").count() >= 2, f"{name}: 지난 점검 뒤 달라진 것(한 일 → 꼽은 AI 수, 엇갈렸던 정보)")
         pg.evaluate("window.scrollTo(0,0)")
         shot(pg, f"{name}-3-me")
 
         check(pg.locator("details#picker").count() == 1, f"{name}: 가게를 고른 뒤 고르기 카드는 접힘")
         h = pg.evaluate("document.documentElement.scrollHeight")
-        check(h < 4300 if name == "phone" else True, f"{name}: 우리 가게 화면 세로 길이 {h}px")
+        check(h < 3600 if name == "phone" else True, f"{name}: 우리 가게 화면 세로 길이 {h}px")
         pg.click("details#picker > summary")
         pg.click("#picker [data-me='none']")
         pg.wait_for_selector("#find-form", timeout=20000)
