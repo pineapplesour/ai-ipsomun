@@ -93,7 +93,7 @@ export function renderMarket(root, m, { me }) {
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. 같은 질문에 AI 6곳이 이번 주에 한 답을 모아 보여 줄 뿐이에요.</p>
-      <p>AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요. 전화·주소·영업시간 뽑기는 <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">8개 지역·업종 AI 답 원문 223개 값과 대조</a>해 두었어요.</p>
+      <p>AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요. 전화·주소·영업시간 뽑기는 <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">8개 지역·업종 AI 답 원문 222개 값과 대조</a>해 두었어요.</p>
       <p>출처: GenRank.com · <a href="${questionUrl}" target="_blank" rel="noopener">이 질문의 원문 답변</a> · <a href="${categoryUrl}" target="_blank" rel="noopener">${m.region.label} ${m.leaf.name} 순위</a> · 측정 ${weekLabel(m.week.start)}, 방법론 v${m.week.methodology || "-"} · 불러온 시각 ${dateTime(m.data.savedAt)}</p>
     </footer>
   `;

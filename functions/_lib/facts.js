@@ -41,6 +41,9 @@ const BREAK_BEFORE = /(?:휴게\s?시간|점심(?:\s?시간)?|브레이크\s?타
 const DATED = /\d{1,2}\s?월\s?\d{1,2}\s?일\s?\(?[월화수목금토일](?:요일)?/;
 // "단독 이비인후과 의원은 일요일 휴무인 경우가 많아"처럼 가게 하나가 아니라 일반론으로 말한 문장
 const GENERIC = /경우가\s?(?:많|있|대부분|흔)|대부분의?\s|일반적으로|보통\s(?:은|의)?/;
+// "서울시 '우리아이 안심의원'으로 평일 밤 9시까지 운영"처럼 제도·사업 이름에 묶어 말한 시간은
+// 그 제도가 정한 기준이라 가게의 영업 종료 시각으로 읽지 않는다(실제 진료가 더 늦게까지일 수 있다)
+const PROGRAM = /[‘'"“「][^’'"”」]{2,20}[’'"”」]\s?(?:으로|로)(?=\s)|(?:으로|로)\s?(?:지정|선정)(?:되|돼|된)/;
 const CLOSED = /휴진(?!\s?없)|휴무(?!\s?없)|쉽니다|쉬어요|문을 닫/;
 const OPEN = /진료|영업|운영|문을 열/;
 
@@ -96,7 +99,7 @@ function daysIn(text) {
 // "월·수요일은 저녁 9시까지 진료하고 일요일에도 진료합니다"처럼 한 조각에 요일이 여럿이면
 // 시간 앞에 나온 요일에만 그 시간을 붙이고, 뒤에 나온 요일은 남은 말로 다시 읽는다
 function readClause(clause, out) {
-  if (DATED.test(clause) || GENERIC.test(clause)) return;
+  if (DATED.test(clause) || GENERIC.test(clause) || PROGRAM.test(clause)) return;
   let t = timeOf(clause);
   // 휴게시간은 건너뛰고 그 뒤 말을 다시 읽는다
   while (t && (BREAK_AFTER.test(clause.slice(t.end)) || BREAK_BEFORE.test(clause.slice(Math.max(0, t.at - 12), t.at)))) {

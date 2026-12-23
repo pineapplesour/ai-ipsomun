@@ -24,7 +24,7 @@ export function factsBlock(shop, modelName, gaps) {
     : html`<ul class="facts">${raw(calm.map(row).join(""))}</ul>`;
   return html`${raw(list)}
     ${raw(silent)}
-    <p class="meta">AI 답 원문에서 전화번호, 주소, 요일별 시간을 정해 둔 모양으로 뽑아 모았어요. "AI가 쓴 문장"을 누르면 값을 읽어 낸 원문이 보여요. <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">AI 답 원문 223개 값과 하나씩 대조한 결과</a>도 공개해 두었어요.</p>`;
+    <p class="meta">AI 답 원문에서 전화번호, 주소, 요일별 시간을 정해 둔 모양으로 뽑아 모았어요. "AI가 쓴 문장"을 누르면 값을 읽어 낸 원문이 보여요. <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">AI 답 원문 222개 값과 하나씩 대조한 결과</a>도 공개해 두었어요.</p>`;
 }
 
 // 값마다 AI가 실제로 쓴 문장(근거). 엇갈린 항목은 펼쳐 둔다.

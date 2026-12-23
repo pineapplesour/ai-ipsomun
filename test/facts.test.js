@@ -191,3 +191,18 @@ test("토·일·공휴일처럼 공휴일과 묶은 요일도 읽는다", () => 
     { key: "공휴일", value: "09:00~18:00" },
   ]);
 });
+
+test("제도·사업 이름에 묶은 시간은 영업 종료 시각으로 읽지 않는다", () => {
+  assert.deepEqual(factsOf("서울시 ‘우리아이 안심의원’으로 평일 밤 9시까지 운영한다고 안내돼 있어요"), []);
+  assert.deepEqual(factsOf("달빛어린이병원으로 지정돼 평일 23:00까지 진료"), []);
+  const r = compareFacts([
+    { model: "a", text: "평일 08:30~22:00 진료" },
+    { model: "b", text: "서울시 '우리아이 안심의원'으로 평일 밤 9시까지 운영한다고 안내돼 있어요" },
+  ]);
+  assert.equal(r.some((x) => x.conflict), false);
+  assert.deepEqual(factsOf("평일 밤 9시까지 진료해요"), [{ key: "평일", value: "~21:00" }]);
+});
+
+test("가게 이름에 제도 이름이 들어가도 그 가게 시간은 읽는다", () => {
+  assert.deepEqual(factsOf("운영시간 : 월~일 09:00~19:00으로 일요일 방문 선택지에 포함됩니다"), [{ key: "매일", value: "09:00~19:00" }]);
+});
