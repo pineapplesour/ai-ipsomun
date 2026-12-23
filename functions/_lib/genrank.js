@@ -42,7 +42,7 @@ export async function genrankGet(env, path, { maxAgeSeconds, fetchImpl = fetch, 
   }
 
   if (!env.GENRANK_API_KEY) {
-    if (saved) return { body: saved.body, savedAt: saved.savedAt, stale: true, fromCache: true };
+    if (saved) return { body: saved.body, savedAt: saved.savedAt, stale: true, fromCache: true, reason: "nokey" };
     throw new GenrankError("지금은 GenRank.com에서 AI 답을 가져올 수 없어요. 잠시 뒤 다시 열어 주세요.", 503, "NO_KEY");
   }
 
@@ -59,9 +59,16 @@ export async function genrankGet(env, path, { maxAgeSeconds, fetchImpl = fetch, 
     await kv.put(cacheKey, JSON.stringify(record), { expirationTtl: KEEP_SECONDS });
     return { body, savedAt: record.savedAt, stale: false, fromCache: false };
   } catch (err) {
-    if (saved) return { body: saved.body, savedAt: saved.savedAt, stale: true, fromCache: true, error: err.code };
+    // reason: 저장본을 보여 주는 까닭(화면 안내 문구를 원인별로 고른다)
+    if (saved) return { body: saved.body, savedAt: saved.savedAt, stale: true, fromCache: true, error: err.code, reason: staleReason(err) };
     throw err;
   }
+}
+
+export function staleReason(err) {
+  if (err?.status === 429) return "limit";
+  if (err?.status === 504) return "timeout";
+  return "error";
 }
 
 async function readJson(kv, key) {

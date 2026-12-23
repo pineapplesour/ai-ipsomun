@@ -43,6 +43,7 @@ export async function onRequestGet({ request, env }) {
         data: {
           savedAt: new Date(results.savedAt).toISOString(),
           stale: results.stale,
+          staleReason: results.stale ? results.reason || "error" : null,
           historyMissing: !history,
         },
       },

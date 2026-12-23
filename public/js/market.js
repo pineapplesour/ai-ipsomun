@@ -5,6 +5,14 @@ import { downloadIcs } from "./ics.js";
 import { meCard, absentCard } from "./mycheck.js";
 import { recordMyWeek } from "./mylog.js";
 
+// 저장본을 보여 주는 까닭별 안내(서버 data.staleReason)
+const STALE_WHY = {
+  timeout: "GenRank.com 응답이 늦어",
+  limit: "GenRank.com 호출 한도에 잠시 걸려",
+  nokey: "지금은 GenRank.com에 새로 물어볼 수 없어",
+  error: "GenRank.com이 잠시 응답하지 않아",
+};
+
 const GENRANK = "https://www.genrank.com";
 
 const CHANGE_TEXT = { new: "새로 꼽힘", up: (d) => `+${d}곳`, down: (d) => `${d}곳`, gone: "이번 주 빠짐" };
@@ -83,7 +91,7 @@ export function renderMarket(root, m, { me }) {
         <b>${m.region.label} · ${m.leaf.name}</b><br>
         측정 주: <b>${weekLabel(m.week.start)}</b> · 출처: <a href="${questionUrl}" target="_blank" rel="noopener">GenRank.com</a>
       </div>
-      ${m.data.stale ? raw(html`<p class="notice warn">GenRank.com 응답이 늦어 ${dateTime(m.data.savedAt)}에 저장해 둔 결과를 보여 드려요.</p>`) : ""}
+      ${m.data.stale ? raw(html`<p class="notice warn">${STALE_WHY[m.data.staleReason] || STALE_WHY.error} ${dateTime(m.data.savedAt)}에 저장해 둔 결과를 보여 드려요.</p>`) : ""}
       ${m.question.status === "retired" ? raw(`<p class="notice warn">GenRank.com이 이 질문을 더는 측정하지 않아요. 마지막으로 측정한 결과예요.</p>`) : ""}
     </section>
 

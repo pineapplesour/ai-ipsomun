@@ -170,10 +170,13 @@ function todoList(m, todo, modelName, meKey, meId = null) {
   };
   return html`<ul class="todo" data-key="${checkKey(m, meKey)}">${todo.map((t, i) => {
     const rivalNote = t.pageCount > 1 && t.rivalPageCount;
+    // 엇갈림 할 일의 AI는 '이 페이지를 읽은 AI'가 아니라 엇갈린 값을 말한 AI다
     const evidence =
-      rivalNote
-        ? html`AI가 읽은 이 종류 페이지 ${t.pageCount}쪽 가운데 ${t.rivalPageCount}쪽은 다른 가게 이름이 제목에 든 페이지였어요.`
-        : html`이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}`;
+      t.kind === "fix-facts"
+        ? html`이 정보를 서로 다르게 말한 AI: ${t.models.map((x) => modelName[x]).join(", ")}`
+        : rivalNote
+          ? html`AI가 읽은 이 종류 페이지 ${t.pageCount}쪽 가운데 ${t.rivalPageCount}쪽은 다른 가게 이름이 제목에 든 페이지였어요.`
+          : html`이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}`;
     return raw(html`<li class="${store[i] ? "done" : ""} ${i >= 3 ? "extra" : ""}">
       <label><input type="checkbox" data-i="${i}" ${store[i] ? raw("checked") : ""}>
         <span><span class="t">${t.label} 확인하기</span><span class="w">${evidence}</span></span>

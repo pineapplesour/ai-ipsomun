@@ -28,7 +28,12 @@ test("한도에 걸리면 오래된 저장본을 늦은 자료로 돌려준다",
   const fetchImpl = async () => new Response(JSON.stringify({ code: "RATE_LIMITED" }), { status: 429 });
   const r = await genrankGet({ CACHE: kv, GENRANK_API_KEY: "k" }, "/x", { maxAgeSeconds: 60, fetchImpl, now: () => 10 ** 9 });
   assert.equal(r.stale, true);
+  assert.equal(r.reason, "limit");
   assert.deepEqual(r.body, { old: true });
+  const t = await genrankGet({ CACHE: kv, GENRANK_API_KEY: "k" }, "/x", { maxAgeSeconds: 60, fetchImpl: async () => { throw new Error("x"); }, now: () => 10 ** 9 });
+  assert.equal(t.reason, "timeout");
+  const n = await genrankGet({ CACHE: kv }, "/x", { maxAgeSeconds: 60, now: () => 10 ** 9 });
+  assert.equal(n.reason, "nokey");
 });
 
 test("저장본도 없고 실패하면 사람이 읽을 수 있는 오류", async () => {

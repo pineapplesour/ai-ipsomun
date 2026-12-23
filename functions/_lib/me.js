@@ -81,6 +81,7 @@ export function buildMe(market, meIdOrSlug) {
         key: f.key,
         said: f.values.map((v) => ({ value: v.value, models: v.models.map((m) => serviceName(m)) })),
       })),
+      // 엇갈린 값을 말한 AI(이 AI들이 읽은 페이지가 아래 pages)
       models,
       pageCount: pages.length,
       rivalPageCount: 0,
