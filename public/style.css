@@ -210,6 +210,12 @@ details.fold > summary .lead { color: var(--grey700); font-size: 15px; line-heig
 details.fold > summary::after { content: "펼치기"; position: absolute; right: 0; top: 4px; font-size: 13px; color: var(--blue600); }
 details.fold[open] > summary::after { content: "접기"; }
 details.fold[open] > summary { margin-bottom: 16px; }
+.slim-group { padding-top: 4px; padding-bottom: 4px; }
+details.fold.slim { padding: 14px 0; }
+details.fold.slim + details.fold.slim { border-top: 1px solid var(--grey200); }
+details.fold.slim > summary h2 { font-size: 17px; margin: 0; }
+details.fold.slim > summary::after { top: 2px; }
+details.fold.slim[open] > summary { margin-bottom: 8px; }
 .plain { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.5; }
 .by { color: var(--grey600); font-size: 13px; }
 .pages-more { margin: 6px 0 0 34px; font-size: 14px; }

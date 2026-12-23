@@ -3,7 +3,7 @@ import { go, readParams, api, loadCatalog } from "./app.js";
 import { html, raw, esc, weekLabel, dateTime, toast } from "./ui.js";
 import { downloadIcs } from "./ics.js";
 import { meCard, absentCard } from "./mycheck.js";
-import { recordMyWeek } from "./mylog.js";
+import { recordMyWeek, packLog, mergeLog } from "./mylog.js";
 
 // 저장본을 보여 주는 까닭별 안내(서버 data.staleReason)
 const STALE_WHY = {
@@ -82,6 +82,16 @@ export function renderMarket(root, m, { me }) {
   const questionUrl = `${GENRANK}/ko-kr/q/${encodeURIComponent(m.question.slug)}`;
   const categoryUrl = `${GENRANK}/ko-kr/c/${encodeURIComponent(m.leaf.key)}/r/${encodeURIComponent(m.region.slug)}`;
 
+  // 점검표 링크로 연 경우: 링크에 담긴 지난 점검 기록을 이 기기에 합치고 주소에서는 지운다
+  const meKey = mine ? mine.slug : me === "none" ? "none" : null;
+  const linked = new URLSearchParams(location.search).get("log");
+  let mergedWeeks = 0;
+  if (linked) {
+    if (meKey) mergedWeeks = mergeLog(m, meKey, linked);
+    const u = new URL(location.href);
+    u.searchParams.delete("log");
+    history.replaceState(null, "", u.pathname + u.search);
+  }
   recordMyWeek(m, mine, me);
   root.innerHTML = html`
     <section class="card qhead">
@@ -96,8 +106,9 @@ export function renderMarket(root, m, { me }) {
     </section>
 
     ${me ? raw(mine ? meCard(m, mine, modelName) : absentCard(m, modelName)) : ""}
-    ${raw(pickerCard(m, named, me))}
-    ${raw(moreAll(m, modelName, named, mine))}
+    ${me
+      ? raw(html`<section class="card slim-group">${raw(pickerCard(m, named, me))}${raw(moreAll(m, modelName, named, mine, true))}</section>`)
+      : raw(pickerCard(m, named, me) + moreAll(m, modelName, named, mine))}
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. 같은 질문에 AI 6곳이 이번 주에 한 답을 모아 보여 줄 뿐이에요.</p>
@@ -106,12 +117,17 @@ export function renderMarket(root, m, { me }) {
     </footer>
   `;
   bind(root, m, mine);
+  if (mergedWeeks) toast(`링크에 담긴 지난 점검 기록 ${mergedWeeks}주를 이 기기에 이어 붙였어요`);
 }
 
 // ---------- 카드들 ----------
 
 // 우리 가게를 고른 뒤에는 나머지 카드를 접어 휴대폰에서 길지 않게 한다
-function fold({ id = "", cls = "", title, lead, body, open }) {
+// slim: 우리 가게를 고른 뒤 아래 카드는 한 장 안의 한 줄짜리 접기로(설명은 펼친 뒤에 보인다)
+function fold({ id = "", cls = "", title, lead, body, open, slim = false }) {
+  if (slim) {
+    return html`<details class="fold slim ${cls}" ${id ? raw(`id="${id}"`) : ""}><summary><h2>${title}</h2></summary><p class="lead">${raw(lead)}</p>${raw(body)}</details>`;
+  }
   if (open) {
     return html`<section class="card ${cls}" ${id ? raw(`id="${id}"`) : ""}><h2>${title}</h2><p class="lead">${raw(lead)}</p>${raw(body)}</section>`;
   }
@@ -119,12 +135,15 @@ function fold({ id = "", cls = "", title, lead, body, open }) {
 }
 
 // 동네 전체 결과 세 장은 "더 보기" 하나로 묶어 접어 둔다. 화면의 주인공은 우리 가게 고르기와 점검표다.
-function moreAll(m, modelName, named, mine) {
+function moreAll(m, modelName, named, mine, slim = false) {
   const inner = answersCard(m, modelName, mine, true) + consensusCard(m, named, mine, true) + gatewaysCard(m, modelName, true);
   const s = m.summary;
   const line = s.answered
     ? html`이번 주 AI ${s.answered}곳이 꼽은 가게 ${s.namedShops}곳, 모두 같이 꼽은 곳 ${s.agreedByAll.length}곳, 한 AI만 꼽은 곳 ${s.namedByOne}곳`
     : "이번 주에는 AI 답을 받지 못했어요";
+  if (slim) {
+    return fold({ id: "more-all", cls: "more-all", title: "이 동네 전체 결과 더 보기", lead: `${line}. AI별로 꼽은 가게, 여러 AI가 함께 꼽은 가게, AI가 답하기 전에 읽은 곳이에요.`, body: html`<div class="more-inner">${raw(inner)}</div>`, slim: true });
+  }
   return html`<details class="card fold more-all" id="more-all"><summary><h2>이 동네 전체 결과 더 보기</h2>
     <p class="lead">${line}. AI별로 꼽은 가게, 여러 AI가 함께 꼽은 가게, AI가 답하기 전에 읽은 곳을 볼 수 있어요.</p></summary>
     <div class="more-inner">${raw(inner)}</div></details>`;
@@ -147,7 +166,7 @@ function pickerCard(m, named, me) {
         ${others.map((s) => raw(chip(s)))}
       </div>`;
   const lead = `이번 주 AI 답에 이름이 나온 곳 ${named.length}곳${others.length ? `, 지난 4주에만 나온 곳 ${others.length}곳` : ""}이에요.`;
-  return fold({ id: "picker", cls: "picker", title: me ? "다른 가게로 바꿔 보기" : "우리 가게를 골라 주세요", lead, body, open: !me });
+  return fold({ id: "picker", cls: "picker", title: me ? "다른 가게로 바꿔 보기" : "우리 가게를 골라 주세요", lead, body, open: !me, slim: !!me });
 }
 
 function clashLine(m) {
@@ -293,7 +312,7 @@ function bind(root, m, mine) {
   }
 
   root.querySelector("[data-act=ics]")?.addEventListener("click", () => {
-    downloadIcs({ title: `AI 입소문 점검: ${mine ? mine.name : m.question.text}`, url: location.href });
+    downloadIcs({ title: `AI 입소문 점검: ${mine ? mine.name : m.question.text}`, url: linkWithLog(m, mine, params.me) });
     toast("캘린더 파일을 내려받았어요. 열어서 추가해 주세요");
   });
   root.querySelector("[data-act=copy-draft]")?.addEventListener("click", async () => {
@@ -306,10 +325,19 @@ function bind(root, m, mine) {
   });
   root.querySelector("[data-act=copy]")?.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(location.href);
-      toast("링크를 복사했어요. 다음 주에 이 링크로 다시 열어 보세요");
+      await navigator.clipboard.writeText(linkWithLog(m, mine, params.me));
+      toast("링크를 복사했어요. 다음 주에 이 링크로 열면 다른 기기에서도 지난 점검과 비교해요");
     } catch {
       toast("복사하지 못했어요. 주소창의 링크를 저장해 주세요");
     }
   });
+}
+
+// 지금 주소 + 이 기기의 지난 점검 기록(log=)
+function linkWithLog(m, mine, me) {
+  const meKey = mine ? mine.slug : me === "none" ? "none" : null;
+  const u = new URL(location.href);
+  const packed = meKey ? packLog(m, meKey) : "";
+  if (packed) u.searchParams.set("log", packed);
+  return u.toString();
 }
