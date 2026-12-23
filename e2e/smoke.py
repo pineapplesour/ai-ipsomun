@@ -82,6 +82,18 @@ with sync_playwright() as p:
         pg.wait_for_selector("#me .todo", timeout=20000)
         check(pg.locator("#me .todo input").first.is_checked(), f"{name}: 할 일 체크가 새로고침 뒤에도 남음")
         check(pg.locator("#me .followup li").count() >= 2, f"{name}: 지난 점검 뒤 달라진 것(한 일 → 꼽은 AI 수, 엇갈렸던 정보)")
+        # 다른 기기에서 점검표 링크로 열기: 링크의 log= 값만으로 지난 점검 상자가 이어지는지(새 브라우저 공간, 저장 기록 없음)
+        if name == "phone":
+            packed = pg.evaluate("""() => { const u = new URL(location.href); return u.search; }""")
+            link = pg.evaluate("""(key) => { const all = localStorage.getItem(key); const b = new TextEncoder().encode(all);
+                return btoa(String.fromCharCode(...b)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, ""); }""", f"log:{_m['question']['slug']}:{ME}")
+            ctx2 = b.new_context(viewport={"width": vw, "height": vh}, locale="ko-KR")
+            pg2 = ctx2.new_page()
+            pg2.goto(BASE + "/" + packed + "&log=" + link)
+            pg2.wait_for_selector("#me .todo", timeout=20000)
+            check(pg2.locator("#me .followup li").count() >= 2, f"{name}: 다른 기기에서 점검표 링크로 열어도 지난 점검 상자")
+            check("log=" not in pg2.url, f"{name}: 기록을 합친 뒤 주소에서 log= 지움")
+            ctx2.close()
         pg.evaluate("window.scrollTo(0,0)")
         shot(pg, f"{name}-3-me")
 

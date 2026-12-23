@@ -30,6 +30,44 @@ export function followUp(m, shop) {
   return html`<div class="notice info followup"><b>지난 점검(${shortDate(week)} 주) 뒤 달라진 것</b><ul>${raw(lines.map((l) => `<li>${l}</li>`).join(""))}</ul></div>`;
 }
 
+// 점검표 링크에 지난 점검 기록(최근 4주)을 담아, 다른 기기에서 링크를 열어도 '지난 점검 뒤 달라진 것'이 이어지게 한다.
+// 서버에는 아무것도 저장하지 않는다. 링크의 log= 값이 곧 기록이다.
+export function packLog(m, meKey) {
+  try {
+    const all = JSON.parse(localStorage.getItem(logKey(m, meKey)) || "{}");
+    const keep = Object.fromEntries(Object.keys(all).sort().slice(-4).map((w) => [w, all[w]]));
+    if (!Object.keys(keep).length) return "";
+    const bytes = new TextEncoder().encode(JSON.stringify(keep));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+// 링크로 받은 기록을 이 기기 기록에 합친다(이 기기에 이미 있는 주는 그대로 둔다). 합친 주 수를 돌려준다.
+export function mergeLog(m, meKey, packed) {
+  try {
+    const bin = atob(packed.replace(/-/g, "+").replace(/_/g, "/"));
+    const got = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    const all = JSON.parse(localStorage.getItem(logKey(m, meKey)) || "{}");
+    let n = 0;
+    for (const [w, e] of Object.entries(got)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(w) || all[w] || typeof e !== "object" || !e) continue;
+      all[w] = {
+        ai: Number.isFinite(e.ai) ? e.ai : undefined,
+        done: Array.isArray(e.done) ? e.done.filter((x) => typeof x === "string").slice(0, 10) : [],
+        ...(Array.isArray(e.named) ? { named: e.named.filter((x) => typeof x === "string") } : {}),
+        ...(Array.isArray(e.clash) ? { clash: e.clash.filter((x) => typeof x === "string") } : {}),
+      };
+      n += 1;
+    }
+    localStorage.setItem(logKey(m, meKey), JSON.stringify(all));
+    return n;
+  } catch {
+    return 0;
+  }
+}
+
 // 이 기기에 남기는 "내가 한 일 → AI 반응" 주별 기록
 export function logKey(m, meKey) {
   return `log:${m.question.slug}:${meKey}`;
