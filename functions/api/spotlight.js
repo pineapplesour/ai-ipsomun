@@ -1,6 +1,6 @@
 // GET /api/spotlight → 첫 화면 예시 동네·업종을 서버가 훑어, 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 곳을 앞에 둔다.
 // 예시 8곳의 결과(GenRank.com 호출 8번, 각 6시간 저장)를 /api/market과 같은 방식으로 읽고,
-// 훑은 결과도 6시간 저장해 첫 화면을 열 때마다 다시 계산하지 않는다.
+// 훑은 결과도 6시간(몇 곳을 못 읽었으면 30분) 저장해 첫 화면을 열 때마다 다시 계산하지 않는다.
 import { genrankGet } from "../_lib/genrank.js";
 import { buildMarket } from "../_lib/insight.js";
 import { json, errorJson } from "../_lib/http.js";
@@ -45,17 +45,22 @@ export function digest(ex, m) {
   };
 }
 
-export async function scan(env) {
-  const out = [];
-  for (const ex of EXAMPLES) {
-    const slug = encodeURIComponent(`${ex.leaf}--${ex.region}`);
-    try {
-      const r = await genrankGet(env, `/questions/${slug}/results?language=ko`, { maxAgeSeconds: SIX_HOURS });
-      out.push({ ...digest(ex, buildMarket(r.body, [null], { leaf: ex.leaf })), stale: r.stale });
-    } catch {
-      out.push({ ...ex, failed: true }); // 한 곳이 안 열려도 나머지는 보여 준다
-    }
-  }
+// prev: 직전에 훑은 결과(6시간 안). 그때 잘 읽은 곳은 그대로 쓰고, 못 읽었던 곳만 다시 부른다.
+export async function scan(env, prev = null) {
+  const kept = new Map((prev?.examples || []).filter((x) => !x.failed && !x.stale).map((x) => [x.label, x]));
+  // 여덟 곳을 한꺼번에 부른다(저장해 둔 곳은 GenRank.com을 부르지 않는다)
+  const out = await Promise.all(
+    EXAMPLES.map(async (ex) => {
+      if (kept.has(ex.label)) return kept.get(ex.label);
+      const slug = encodeURIComponent(`${ex.leaf}--${ex.region}`);
+      try {
+        const r = await genrankGet(env, `/questions/${slug}/results?language=ko`, { maxAgeSeconds: SIX_HOURS });
+        return { ...digest(ex, buildMarket(r.body, [null], { leaf: ex.leaf })), stale: r.stale };
+      } catch {
+        return { ...ex, failed: true }; // 한 곳이 안 열려도 나머지는 보여 준다
+      }
+    }),
+  );
   // 엇갈린 가게가 있는 곳을 앞으로(같으면 원래 순서)
   const ok = out.filter((x) => !x.failed);
   if (!ok.length) throw Object.assign(new Error("예시를 불러오지 못했어요"), { status: 503, code: "NO_EXAMPLES" });
@@ -67,14 +72,23 @@ export async function scan(env) {
   };
 }
 
+// 다 읽었으면 6시간, 몇 곳을 못 읽었으면 30분만 저장한다(그 뒤에는 못 읽은 곳만 다시 부른다)
+const HALF_HOUR = 60 * 30;
+export const isPartial = (body) => body.examples.some((x) => x.failed || x.stale);
+
 export async function onRequestGet({ env }) {
   try {
     const kv = env.CACHE;
     const saved = kv ? await kv.get(KEY).then((v) => (v ? JSON.parse(v) : null)).catch(() => null) : null;
-    if (saved && Date.now() - saved.savedAt < SIX_HOURS * 1000) return json(saved.body, { maxAge: 300 });
-    const body = await scan(env);
-    // 한 곳이라도 못 불러왔으면 저장하지 않는다(다음에 다시 훑는다)
-    if (kv && !body.examples.some((x) => x.failed || x.stale)) await kv.put(KEY, JSON.stringify({ savedAt: Date.now(), body }), { expirationTtl: SIX_HOURS });
+    const now = Date.now();
+    if (saved && now - saved.savedAt < (isPartial(saved.body) ? HALF_HOUR : SIX_HOURS) * 1000) return json(saved.body, { maxAge: 300 });
+    // firstAt: 남겨 쓴 곳을 처음 읽은 시각. 6시간이 지나면 모두 새로 읽는다
+    const firstAt = saved?.firstAt ?? saved?.savedAt ?? now;
+    const prev = saved && now - firstAt < SIX_HOURS * 1000 ? saved : null;
+    const body = await scan(env, prev?.body);
+    const partial = isPartial(body);
+    const since = prev ? firstAt : now;
+    if (kv) await kv.put(KEY, JSON.stringify({ savedAt: partial ? now : since, firstAt: since, body }), { expirationTtl: partial ? HALF_HOUR : Math.max(60, SIX_HOURS - Math.floor((now - since) / 1000)) });
     return json(body, { maxAge: 300 });
   } catch (err) {
     return errorJson(err);

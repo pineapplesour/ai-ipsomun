@@ -69,7 +69,7 @@ public/            정적 화면 (HTML, CSS, ES 모듈)
 functions/         Cloudflare Pages Functions (서버)
   api/catalog.js   GET /api/catalog
   api/market.js    GET /api/market?region=&leaf=&me=
-  api/spotlight.js GET /api/spotlight 첫 화면 예시 8곳을 훑어 엇갈린 가게가 있는 곳을 앞에(6시간 저장)
+  api/spotlight.js GET /api/spotlight 첫 화면 예시 8곳을 훑어 엇갈린 가게가 있는 곳을 앞에(8곳을 한꺼번에 부르고 6시간 저장, 못 읽은 곳이 있으면 30분 뒤 그곳만 다시)
   _lib/genrank.js  GenRank.com 호출, KV 저장, 실패하면 저장본으로 응답
   _lib/data.js     지역·업종 목록 불러오기(두 라우트가 함께 씀)
   _lib/insight.js  응답 → 점검표 계산 (외부 호출 없는 순수 함수)
