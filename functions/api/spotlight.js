@@ -6,7 +6,7 @@ import { buildMarket } from "../_lib/insight.js";
 import { json, errorJson } from "../_lib/http.js";
 
 const SIX_HOURS = 60 * 60 * 6;
-const KEY = "spot:v1";
+const KEY = "spot:v2"; // 읽기 규칙이 바뀌면 올린다(12-24: 제도 기준 문장)
 
 // 첫 화면 예시. 사람들이 자주 찾는 병원·카페·미용실 업종을 서울·경기·부산에 고루 둔다.
 export const EXAMPLES = [
