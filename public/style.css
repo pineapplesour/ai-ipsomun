@@ -254,10 +254,6 @@ details.fold.slim[open] > summary { margin-bottom: 8px; }
 .preview .pq { font-weight: 700; font-size: 16px; margin: 0 0 8px; }
 .preview ul { margin: 0 0 12px; padding-left: 18px; font-size: 15px; line-height: 1.7; color: var(--grey800); }
 .preview .src { font-size: 12px; color: var(--grey500); }
-.said { margin: 6px 0 8px; padding: 10px 12px; list-style: none; background: var(--grey50, #f9fafb); border-radius: 10px; font-size: 14px; line-height: 1.6; }
-.said b { margin-right: 6px; }
-.todo .said li { border: 0; border-radius: 0; padding: 0; }
-.todo li.done .said { opacity: .7; }
 .moved-n { display: block; font-size: 17px; color: var(--grey800); margin-bottom: 2px; }
 .moved-n b { color: var(--blue600); }
 .draft { white-space: pre-wrap; font: 14px/1.7 inherit; font-family: inherit; background: var(--grey50); border: 1px dashed var(--grey300); border-radius: 12px; padding: 12px 14px; margin: 8px 0; color: var(--grey800); }
@@ -292,3 +288,14 @@ details.fold.slim[open] > summary { margin-bottom: 8px; }
 .facts .fv .soft b { color: var(--grey600); font-weight: 600; }
 .followup ul { margin: 6px 0 0; padding-left: 18px; }
 .followup li { margin: 2px 0; }
+
+/* 첫 화면: 예시 8곳 점검 결과 */
+.preview .tally { font-size: 18px; line-height: 1.5; font-weight: 700; margin: 0 0 12px; }
+.preview .tally em { font-style: normal; color: #c0313d; }
+.find-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.find-card { background: #fff; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.find-card .k { font-size: 13px; color: #c0313d; }
+.find-card p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--grey800); word-break: keep-all; }
+.find-card .btn { margin-top: auto; }
+.chip .dot.calm { color: var(--grey600, #6b7684); }
+@media (max-width: 520px) { .chip .dot.calm { display: none; } }

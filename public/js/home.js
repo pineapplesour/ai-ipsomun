@@ -64,7 +64,7 @@ export function renderHome(root) {
 }
 
 // 첫 화면 미리보기: 서버(/api/spotlight)가 예시 8곳을 훑어 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 곳을 앞에 둔다.
-// 엇갈린 곳이 없는 주에는 "AI 누구도 영업시간을 말하지 않은 가게"를 보여 준다.
+// 엇갈림은 드물고 빠진 영업시간은 흔하므로 둘 다 실제 가게 하나씩으로 보여 준다.
 async function showPreview(root) {
   const box = root.querySelector("#preview");
   let spot;
@@ -74,33 +74,38 @@ async function showPreview(root) {
     return; // 미리보기는 없어도 쓰는 데 지장이 없다(예시 버튼은 그대로 쓸 수 있다)
   }
   const ok = spot.examples.filter((x) => !x.failed);
-  // 예시 버튼을 엇갈림 있는 곳부터 다시 그린다
+  // 예시 버튼을 엇갈림 있는 곳부터 다시 그린다. 엇갈림이 없으면 영업시간이 빠진 가게 수를 적는다
   root.querySelector(".examples .chips").innerHTML = ok
-    .map((e) => html`<button class="chip${e.clash.length ? " hot" : ""}" type="button" data-r="${e.region}" data-c="${e.leaf}">${e.label}${e.clash.length ? raw(` <span class="dot">엇갈림 ${e.clash.length}</span>`) : ""}</button>`)
+    .map((e) => {
+      const tag = e.clash.length ? `엇갈림 ${e.clash.length}` : e.silentHours ? `시간 없음 ${e.silentHours}` : "";
+      return html`<button class="chip${e.clash.length ? " hot" : ""}" type="button" data-r="${e.region}" data-c="${e.leaf}">${e.label}${tag ? raw(` <span class="dot${e.clash.length ? "" : " calm"}">${tag}</span>`) : ""}</button>`;
+    })
     .join("");
   bindChips(root);
 
-  const ex = ok[0];
-  const lines = [];
-  const withClash = ok.filter((x) => x.clash.length);
-  if (ex.clash.length) {
-    for (const c of ex.clash.slice(0, 2)) {
-      lines.push(html`<b>${c.name}</b>의 ${c.key} 정보를 AI마다 다르게 말함: ${c.values.map((v) => `${factText(v.value)}(AI ${v.n}곳)`).join(" / ")}`);
-    }
-    lines.push(html`예시 ${ok.length}곳 가운데 ${withClash.length}곳에서 영업 정보가 AI끼리 엇갈린 가게 ${spot.clashShops}곳을 찾았어요`);
-  } else {
-    lines.push(html`이번 주 예시 ${ok.length}곳에서는 AI끼리 영업 정보가 엇갈린 가게가 없었어요`);
-    if (ex.named) lines.push(html`대신 이 동네 AI가 꼽은 가게 ${ex.named}곳 가운데 <b>${ex.silentHours}곳</b>은 AI 누구도 영업시간을 말하지 않았어요`);
+  const clashAt = ok.find((x) => x.clash.length);
+  const clash = clashAt?.clash[0];
+  // 꼽은 AI가 가장 많은데 시간 이야기가 없는 가게
+  const quietAt = ok.filter((x) => x.silentTop && x !== clashAt).sort((a, b) => b.silentTop.n - a.silentTop.n)[0];
+  const quiet = quietAt?.silentTop;
+  const cards = [];
+  if (quiet) {
+    cards.push(html`<div class="find-card"><b class="k">빠진 영업시간</b>
+      <p><b>${quiet.name}</b> (${quietAt.label})<br>AI ${quiet.n}곳이 꼽았는데 영업시간을 말한 AI는 없어요.</p>
+      <button class="btn secondary small" type="button" data-r="${quietAt.region}" data-c="${quietAt.leaf}" data-m="${quiet.slug}">점검표 보기</button></div>`);
   }
-  lines.push(html`AI ${ex.answered}곳이 꼽은 가게 ${ex.named}곳 가운데 ${ex.answered}곳 모두 꼽은 곳은 ${ex.agreedByAll}곳, 한 AI만 꼽은 곳은 ${ex.namedByOne}곳`);
-  const first = ex.clash[0];
+  if (clash) {
+    cards.push(html`<div class="find-card"><b class="k">엇갈린 ${clash.key}</b>
+      <p><b>${clash.name}</b> (${clashAt.label})<br>${clash.values.map((v) => `${factText(v.value)}(AI ${v.n}곳)`).join(" / ")}</p>
+      <button class="btn secondary small" type="button" data-r="${clashAt.region}" data-c="${clashAt.leaf}" data-m="${clash.slug}">점검표 보기</button></div>`);
+  }
   box.innerHTML = html`
-    <p class="pq">이번 주 "${ex.question}" 결과 미리보기</p>
-    <ul>${lines.map((l) => raw(`<li>${l}</li>`))}</ul>
-    <button class="btn secondary small" type="button">${first ? `${first.name} 점검표 열어 보기` : "결과 열어 보기"}</button>
-    <p class="src">측정 주 ${weekLabel(ex.week)} · 출처: GenRank.com</p>`;
+    <p class="pq">이번 주 예시 ${ok.length}곳을 미리 점검했어요</p>
+    <p class="tally">AI가 꼽은 가게 ${spot.named}곳 가운데 <em>${spot.silentHours}곳</em>은 어느 AI도 영업시간을 말하지 않았어요.</p>
+    <div class="find-cards">${cards.map(raw)}</div>
+    <p class="src">시간 이야기가 한마디라도 있으면 뺀 수예요 · 측정 주 ${weekLabel(spot.week)} · 출처: GenRank.com</p>`;
   box.hidden = false;
-  box.querySelector("button").addEventListener("click", () => go({ region: ex.region, leaf: ex.leaf, me: first?.slug }));
+  box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => go({ region: b.dataset.r, leaf: b.dataset.c, me: b.dataset.m })));
 }
 
 function bindChips(root) {

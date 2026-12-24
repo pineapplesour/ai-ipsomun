@@ -1,4 +1,5 @@
-// GET /api/spotlight → 첫 화면 예시 동네·업종을 서버가 훑어, 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 곳을 앞에 둔다.
+// GET /api/spotlight → 첫 화면 예시 동네·업종을 서버가 훑어, 이번 주 AI끼리 영업 정보가 엇갈린 가게가 있는 곳을 앞에 두고,
+// AI가 꼽아 놓고 영업시간은 한마디도 하지 않은 가게도 함께 센다.
 // 예시 8곳의 결과(GenRank.com 호출 8번, 각 6시간 저장)를 /api/market과 같은 방식으로 읽고,
 // 훑은 결과도 6시간(몇 곳을 못 읽었으면 30분) 저장해 첫 화면을 열 때마다 다시 계산하지 않는다.
 import { genrankGet } from "../_lib/genrank.js";
@@ -6,7 +7,7 @@ import { buildMarket } from "../_lib/insight.js";
 import { json, errorJson } from "../_lib/http.js";
 
 const SIX_HOURS = 60 * 60 * 6;
-const KEY = "spot:v2"; // 읽기 규칙이 바뀌면 올린다(12-24: 제도 기준 문장)
+const KEY = "spot:v3"; // 읽기 규칙이 바뀌면 올린다(12-25: 영업시간 빠짐 기준)
 
 // 첫 화면 예시. 사람들이 자주 찾는 병원·카페·미용실 업종을 서울·경기·부산에 고루 둔다.
 export const EXAMPLES = [
@@ -20,12 +21,11 @@ export const EXAMPLES = [
   { label: "강남 미용실", region: "seoul-gangnam", leaf: "services-beauty-hair" },
 ];
 
-const HOURS = /요일|평일|주말|매일|공휴일|영업시간/;
-
 // buildMarket 결과에서 첫 화면에 필요한 것만 남긴다
 export function digest(ex, m) {
   const shops = m.shops.filter((s) => !s.platform);
   const named = shops.filter((s) => s.namedBy.length);
+  const silent = named.filter((s) => !s.hoursSaid);
   const clash = named
     .filter((s) => s.factClash?.length)
     .map((s) => {
@@ -40,7 +40,9 @@ export function digest(ex, m) {
     named: named.length,
     agreedByAll: m.summary.agreedByAll.length,
     namedByOne: m.summary.namedByOne,
-    silentHours: named.filter((s) => !(s.facts || []).some((f) => HOURS.test(f.key))).length,
+    silentHours: silent.length,
+    // 많은 AI가 꼽았는데도 아무도 시간을 말하지 않은 가게(가게는 꼽은 AI가 많은 순으로 와 있다)
+    silentTop: silent[0] ? { name: silent[0].name, slug: silent[0].slug, n: silent[0].namedBy.length } : null,
     clash,
   };
 }
@@ -68,6 +70,8 @@ export async function scan(env, prev = null) {
   return {
     examples: order,
     clashShops: ok.reduce((n, x) => n + x.clash.length, 0),
+    named: ok.reduce((n, x) => n + x.named, 0),
+    silentHours: ok.reduce((n, x) => n + x.silentHours, 0),
     week: ok.map((x) => x.week).sort().at(-1),
   };
 }

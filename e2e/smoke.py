@@ -37,7 +37,7 @@ def shot(pg, name):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
-    for name, vw, vh in [("desk", 1280, 900), ("phone", 390, 844)]:
+    for name, vw, vh in [v for v in [("desk", 1280, 900), ("phone", 390, 844)] if os.environ.get("E2E_VIEW", v[0]) == v[0]]:
         ctx = b.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=2 if name == "phone" else 1, locale="ko-KR")
         ctx.grant_permissions(["clipboard-read", "clipboard-write"])
         pg = ctx.new_page()
@@ -48,7 +48,7 @@ with sync_playwright() as p:
         pg.wait_for_selector("#region:not([disabled])", timeout=20000)
         check("출처: GenRank.com" in pg.text_content("body"), f"{name}: 첫 화면에 출처 표기")
         pg.wait_for_selector("#preview:not([hidden])", timeout=20000)
-        check("미리보기" in pg.text_content("#preview"), f"{name}: 첫 화면 실제 결과 미리보기")
+        check("영업시간을 말하지 않았어요" in pg.text_content("#preview") and pg.locator("#preview .find-card").count() >= 1, f"{name}: 첫 화면에 예시 8곳 점검 결과")
         check(pg.locator(".examples .chip").count() >= 4, f"{name}: 예시 버튼(서버가 훑은 순서)")
         shot(pg, f"{name}-1-home")
 
@@ -71,12 +71,12 @@ with sync_playwright() as p:
             check(pg.locator("#me .facts li.clash").count() >= 1, f"{name}: AI끼리 엇갈린 영업 정보 표시({ME})")
             check(pg.locator("#me .facts .proof-box[open] .proof").count() >= 2, f"{name}: 엇갈린 값마다 AI가 쓴 근거 문장")
         check(pg.locator("#me ul.todo > li:visible").count() <= 3, f"{name}: 할 일은 처음에 3개까지만 보임")
-        check(pg.locator("#me details.grp").count() >= 4 and pg.locator("#me details.grp[open]").count() == 1, f"{name}: 묶음은 하나만 펼침(엇갈림·빠짐이 있으면 영업 정보, 없으면 소개한 말)")
+        check(pg.locator("#me details.grp").count() >= 4 and pg.locator("#me details.grp[open]").count() == 1, f"{name}: 묶음은 하나만 펼침(엇갈림이 있으면 영업 정보, 없으면 소개한 말)")
         check(pg.locator("details#more-all[open]").count() == 0, f"{name}: 동네 전체 결과는 접혀 있음")
         check(pg.locator("#me #draft").count() == 1, f"{name}: 소개 글에 채울 칸")
         pg.locator("#me .todo input").first.check()
         # 고친 뒤 확인: 지난주에 이 기기로 점검했던 기록을 시험으로 넣고(한 일 1개, 그때 꼽은 AI 1곳, 엇갈린 정보) 맨 위 상자를 본다
-        pg.evaluate("""([key, week, named, clash]) => localStorage.setItem(key, JSON.stringify({[week]: {ai: named.length, done: ["네이버 플레이스 확인하기"], named, clash}}))""",
+        pg.evaluate("""([key, week, named, clash]) => localStorage.setItem(key, JSON.stringify({[week]: {ai: named.length, done: ["네이버 플레이스 정보 채우기"], named, clash}}))""",
                     [f"log:{_m['question']['slug']}:{ME}", PREV_WEEK, ME_NAMED[:1], ME_CLASH or ["영업시간"]])
         pg.reload()
         pg.wait_for_selector("#me .todo", timeout=20000)
@@ -99,7 +99,7 @@ with sync_playwright() as p:
 
         check(pg.locator("details#picker").count() == 1, f"{name}: 가게를 고른 뒤 고르기 카드는 접힘")
         h = pg.evaluate("document.documentElement.scrollHeight")
-        check(h < 3600 if name == "phone" else True, f"{name}: 우리 가게 화면 세로 길이 {h}px")
+        check(h < 3100 if name == "phone" else True, f"{name}: 우리 가게 화면 세로 길이 {h}px")
         pg.click("details#picker > summary")
         pg.click("#picker [data-me='none']")
         pg.wait_for_selector("#find-form", timeout=20000)
@@ -108,6 +108,7 @@ with sync_playwright() as p:
         pg.click("#find-form button")
         pg.wait_for_selector("text=어디에도", timeout=20000)
         check("find=" in pg.url, f"{name}: 목록에 없는 가게 이름으로 원문 찾기")
+        check("적기" in pg.locator("#me ul.todo").text_content(), f"{name}: 목록에 없는 가게 할 일에 꼽힌 가게 소개에 되풀이된 말")
         pg.goto(BASE + f"/?r={REGION}&c={LEAF}&me=none")
         pg.wait_for_function("location.search.includes('find=')", timeout=20000)
         check(True, f"{name}: 기억해 둔 가게 이름으로 다음에 자동으로 찾기")
