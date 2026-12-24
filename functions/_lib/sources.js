@@ -106,6 +106,28 @@ export function kindLabel(kind) {
   return (KINDS[kind] || KINDS.web).label;
 }
 
+// 할 일 제목: 어디서 무엇을 하는지 한 줄로. site는 AI가 가장 많이 읽은 그 종류의 사이트 주소.
+const TITLES = {
+  "naver-place": () => "네이버 플레이스 정보 채우기",
+  "naver-blog": () => "AI가 읽은 블로그 후기에서 우리 가게 찾기",
+  "naver-cafe": () => "AI가 읽은 동네 카페 글에서 우리 가게 찾기",
+  "kakao-map": () => "카카오맵 장소 정보 맞추기",
+  "google-map": () => "구글 비즈니스 프로필 맞추기",
+  social: () => "가게 계정 소개 글에 지역·업종 적기",
+  public: (s) => `${s || "공공기관 목록"}에 우리 가게가 있는지 보기`,
+  shopping: (s) => `${s || "예약 사이트"}의 우리 가게 정보 맞추기`,
+  "shop-page": () => "가게 이름·지역·업종이 든 소개 페이지 갖추기",
+};
+// 제목에 사이트 이름을 적을 종류인가. 기타 웹 문서는 다른 가게 홈페이지나 가게와 무관한 글일 수 있어 적지 않는다
+export function namesSite(kind) {
+  if (kind === "web") return false;
+  return !TITLES[kind] || TITLES[kind].length > 0;
+}
+export function titleFor(kind, site) {
+  if (kind === "web") return "우리 홈페이지 첫 화면에 지역·업종·시간 적기";
+  return TITLES[kind] ? TITLES[kind](site) : `${site || kindLabel(kind)}에서 우리 가게 찾아보기`;
+}
+
 // 업종에 따라 먼저 권하지 않을 길목. 병원·동물병원은 손님이 SNS·기사보다 진료 정보(플레이스, 공공기관 목록,
 // 병원 모음 사이트)를 보고 고르므로, 인스타그램·유튜브와 기사는 다른 할 일이 있으면 뒤로 미룬다.
 const CARE = /health|clinic|hospital|dental|pharmac|vets?(?:$|-)|medical/;

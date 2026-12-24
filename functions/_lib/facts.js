@@ -144,6 +144,13 @@ function readClause(clause, out) {
   if (value) for (const d of days) out.push({ key: d, value });
 }
 
+// 시간 이야기가 한마디라도 있나. 값을 뽑는 규칙보다 일부러 넓게 본다:
+// "24시간 응급진료", "야간 진료", 요일 없는 "09:00~18:30"은 비교할 값으로는 못 쓰지만 '영업시간을 말하지 않았다'고 할 수도 없다.
+const HOURS_HINT = /24시|\d{1,2}:\d{2}|\d{1,2}\s?시(?![가-힣]*술)|[월화수목금토일]요일|평일|주말|공휴일|야간|심야|새벽|연중무휴|365일|휴무|휴진|(?:영업|운영|진료)\s?시간/;
+export function mentionsHours(text) {
+  return HOURS_HINT.test(String(text || ""));
+}
+
 // withSrc: 값마다 찾은 자리의 원문 조각(src)도 함께 돌려준다
 export function factsOf(text, { withSrc = false } = {}) {
   const out = [];

@@ -1,7 +1,7 @@
 // 사장님이 고른 "우리 가게" 기준의 점검: 꼽은 AI·빠뜨린 AI, 경쟁 가게, 이번 주 할 일.
 // 목록에 없는 가게는 이번 주 AI 답 원문에서 이름을 찾아 준다. 외부 호출 없는 순수 함수.
 
-import { kindLabel, KINDS, laterFor } from "./sources.js";
+import { kindLabel, titleFor, namesSite, KINDS, laterFor } from "./sources.js";
 import { compareTraits } from "./traits.js";
 import { quoteFor } from "./quotes.js";
 import { serviceName } from "./insight.js";
@@ -35,7 +35,9 @@ export function buildMe(market, meIdOrSlug) {
       k.models.add(a.model);
       k.urls.add(s.url);
       if ((s.about || []).some((id) => id !== shop.id)) k.rivalPages.add(s.url);
-      if (!k.pages.some((p) => p.url === s.url)) k.pages.push(s);
+      const page = k.pages.find((p) => p.url === s.url);
+      if (page) page.models.push(a.model);
+      else k.pages.push({ ...s, models: [a.model] });
     }
   }
   const later = laterFor(market.leafKey);
@@ -45,17 +47,16 @@ export function buildMe(market, meIdOrSlug) {
   for (const [kind, info] of ordered) {
     if (seenKinds.has(kind) || kind === "genrank") continue;
     seenKinds.add(kind);
+    const at = atSite(kind, info.pages.sort((x, y) => (y.about?.length ? 1 : 0) - (x.about?.length ? 1 : 0)), [...info.models]);
     todo.push({
       kind,
       label: kindLabel(kind),
+      title: at.title,
       text: (KINDS[kind] || KINDS.web).todo,
-      models: [...info.models],
+      models: at.models,
       pageCount: info.urls.size,
       rivalPageCount: info.rivalPages.size,
-      pages: info.pages
-        .sort((x, y) => (y.about?.length ? 1 : 0) - (x.about?.length ? 1 : 0))
-        .slice(0, 5)
-        .map(pageOut),
+      pages: at.pages.slice(0, 5).map(pageOut),
     });
     if (todo.length >= 3) break;
   }
@@ -75,6 +76,7 @@ export function buildMe(market, meIdOrSlug) {
     else pages.splice(3);
     todo.unshift({
       kind: "fix-facts",
+      title: `${clashes.map((f) => f.key).join("·")} 하나로 맞추기`,
       label: `엇갈린 ${clashes.map((f) => f.key).join("·")} 정보`,
       text: `AI마다 우리 가게 ${clashes.map((f) => f.key).join(", ")} 정보를 다르게 말해요. 아래 값 중 실제와 다른 쪽을 말한 AI가 읽은 페이지에서 우리 가게 정보를 고치고, 네이버 플레이스와 홈페이지의 정보도 같은지 맞춰 주세요.`,
       values: clashes.map((f) => ({
@@ -89,8 +91,7 @@ export function buildMe(market, meIdOrSlug) {
     });
   }
   // 꼽은 AI는 있는데 아무도 영업시간을 말하지 않았으면, 시간을 적어 두는 일을 앞에 둔다
-  const DAY_KEYS = /요일|평일|공휴일|매일/;
-  const hoursSaid = shop.facts.some((f) => DAY_KEYS.test(f.key));
+  const { hoursSaid } = shop;
   const factGaps = {
     hours: !hoursSaid,
     phone: !shop.facts.some((f) => f.key === "전화"),
@@ -105,6 +106,7 @@ export function buildMe(market, meIdOrSlug) {
     // 빠뜨린 AI가 있으면 그 AI가 읽은 곳을 먼저, 모두 꼽았으면 영업시간 채우기를 먼저
     todo.splice(missing.length ? Math.min(1, todo.length) : 0, 0, {
       kind: "fill-hours",
+      title: "요일별 영업시간을 글로 적어 두기",
       label: "AI 답에 빠진 영업시간",
       text: `우리 가게를 꼽은 AI ${present.length}곳 가운데 영업시간을 말한 곳이 없어요. 손님은 AI 답만 보고는 언제 가야 할지 알 수 없어요. 네이버 플레이스와 홈페이지에 요일별 영업시간과 쉬는 날을 글로 적어 두세요.`,
       models: present.map((a) => a.model),
@@ -115,7 +117,7 @@ export function buildMe(market, meIdOrSlug) {
   }
   // 모든 AI가 꼽았으면, AI가 많이 읽는 곳의 정보가 계속 맞는지 지키는 일을 권한다
   if (todo.length < 2) {
-    for (const t of todoForAbsent(market)) {
+    for (const t of gatewayTodo(market)) {
       if (todo.length >= 3) break;
       if (!todo.some((x) => x.kind === t.kind)) todo.push({ ...t, keep: true });
     }
@@ -156,21 +158,94 @@ export function pageOut({ url, title, domain, about }) {
   return { url, title, domain, about: about || [] };
 }
 
+// 할 일에 이름을 적을 사이트 하나: 꼽힌 가게 페이지가 있는 곳, 많은 AI가 읽은 곳 순.
+// 그 사이트에서 확인된 것(읽은 AI, 페이지, 가게)만 함께 돌려준다.
+function topSite(pages) {
+  const sites = new Map();
+  for (const p of pages) {
+    const d = String(p.domain || "").replace(/^(?:www|m|mobile)\./, "");
+    if (!d) continue;
+    const s = sites.get(d) || { site: d, models: new Set(), shops: new Set(), pages: [] };
+    (p.models || []).forEach((x) => s.models.add(x));
+    (p.about || []).forEach((x) => s.shops.add(x));
+    s.pages.push(p);
+    sites.set(d, s);
+  }
+  return [...sites.values()].sort((a, b) => Number(b.shops.size > 0) - Number(a.shops.size > 0) || b.models.size - a.models.size || b.shops.size - a.shops.size)[0] || null;
+}
+
+// 사이트 이름을 단 할 일이면 근거도 그 사이트 것으로 좁힌다
+function atSite(kind, pages, models) {
+  const top = topSite(pages);
+  if (!top || !namesSite(kind)) return { title: titleFor(kind, ""), pages, models };
+  return { title: titleFor(kind, top.site), pages: [...top.pages, ...pages.filter((p) => !top.pages.includes(p))], models: [...top.models], sitePages: top.pages };
+}
+
+// 사장님이 사실대로 적을 수 있는 말만 권한다("친절", "후기", "분위기" 같은 평가는 스스로 적을 일이 아니다)
+const FACTUAL = new Set(["야간", "토요일", "일요일", "공휴일·연중무휴", "24시간", "이른 아침", "예약", "주차", "검진·접종", "가격", "디저트·베이커리", "역 근처", "아이 동반", "반려동물", "1인·프라이빗", "상담", "결제 수단"]);
+
+// 이번 주 AI들이 읽은 그 종류의 페이지 전부(gateways의 pages는 화면용으로 6쪽까지만 남아 있다)
+function allPages(market, g) {
+  const pages = new Map((market.answers ? [] : g.pages).map((p) => [p.url, p]));
+  for (const a of market.answers || []) {
+    for (const s of a.sources) {
+      if (s.kind !== g.kind) continue;
+      const p = pages.get(s.url) || { ...s, about: s.about || [], models: [] };
+      p.models.push(a.model);
+      pages.set(s.url, p);
+    }
+  }
+  return [...pages.values()].sort((a, b) => b.models.length - a.models.length);
+}
+
+// 목록에 없는 가게의 할 일: AI가 읽은 곳마다 "이번 주 꼽힌 가게 가운데 누가 거기 있나"를 함께 준다.
+// 두 번째에는 꼽힌 가게 소개에 되풀이된 말을 우리 소개 글에 적는 일을 둔다(근거 문장 포함).
 export function todoForAbsent(market) {
+  const list = gatewayTodo(market);
+  const words = compareTraits(market.shops, null).missing.filter((w) => FACTUAL.has(w.word)).slice(0, 3);
+  if (words.length && list.length) {
+    list.splice(1, 0, {
+      kind: "say-traits",
+      label: "소개 글에 되풀이된 말",
+      title: `소개 글에 ${words.map((w) => `'${w.word}'`).join(", ")} 적기`,
+      note: `AI가 꼽은 가게를 소개할 때 되풀이한 말이에요: ${words.map((w) => `${w.word} ${w.shops}곳`).join(", ")}`,
+      text: "우리 가게에도 맞는 내용만 네이버 플레이스와 홈페이지 소개 글에 사실대로 적어 두세요. AI는 다른 가게를 이렇게 소개했어요.",
+      examples: words.map((w) => ({ word: w.word, ...w.examples[0] })).filter((x) => x.text),
+      models: [],
+      pageCount: 0,
+      rivalPageCount: 0,
+      pages: [],
+    });
+  }
+  return list.slice(0, 3);
+}
+
+function gatewayTodo(market) {
   const later = laterFor(market.leafKey);
+  const named = new Map(market.shops.filter((s) => s.namedBy.length && !s.platform).map((s) => [s.id, s]));
   return [...market.gateways]
     .filter((g) => g.kind !== "genrank")
     .sort((a, b) => Number(later.has(a.kind)) - Number(later.has(b.kind)))
     .slice(0, 3)
-    .map((g) => ({
-      kind: g.kind,
-      label: g.label,
-      text: g.todo,
-      models: g.models,
-      pageCount: g.pageCount,
-      rivalPageCount: g.pages.filter((p) => p.about.length).length,
-      pages: g.pages.slice(0, 5).map(pageOut),
-    }));
+    .map((g) => {
+      const all = allPages(market, g);
+      const at = atSite(g.kind, all, g.models);
+      return {
+        kind: g.kind,
+        label: g.label,
+        title: at.title,
+        // 기타 웹은 한곳이 아니라서 적지 않는다. 여기(사이트 이름을 달았으면 그 사이트) 페이지 제목에 이름이 든, 이번 주 꼽힌 가게(많은 AI가 꼽은 순)
+        here: g.kind === "web" ? [] : [...new Set((at.sitePages || all).flatMap((p) => p.about))]
+          .filter((id) => named.has(id))
+          .sort((a, b) => named.get(b).namedBy.length - named.get(a).namedBy.length)
+          .map((id) => named.get(id).name),
+        text: g.todo,
+        models: at.models,
+        pageCount: g.pageCount,
+        rivalPageCount: all.filter((p) => p.about.length).length,
+        pages: at.pages.slice(0, 5).map(pageOut),
+      };
+    });
 }
 
 // 목록에 없는 가게 이름을 이번 주 AI 답 원문에서 찾는다(띄어쓰기는 무시)

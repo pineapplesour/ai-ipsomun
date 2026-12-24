@@ -112,6 +112,12 @@ export function quoteFor(responseText, name, maxLen = 160, otherNames = []) {
 }
 
 
+// 답변 원문에서 가게 이름이 나온 모든 줄(표의 줄, 목록, 요약 문장). 소개 문단 밖에서 한 말까지 볼 때 쓴다.
+export function linesWith(responseText, name) {
+  const variants = nameVariants(name);
+  return String(responseText || "").split("\n").filter((l) => hasName(l, variants)).map(cleanMarkdown);
+}
+
 // 영업 정보를 읽을 문단에서 우리 가게 이름 뒤에 다른 가게 이름이 나오면 거기서 끊는다.
 // "…클리닉도 운영합니다. 새하늘이비인후과의원(동일로 1548)도…"의 주소는 다른 가게 것이다.
 export function cutAtOthers(text, name, otherNames = []) {

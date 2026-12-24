@@ -131,7 +131,7 @@ export function recordMyWeek(m, mine, meParam) {
   const meKey = mine ? mine.slug : meParam === "none" ? "none" : null;
   if (!meKey || !m.me) return;
   const checks = loadChecks(m, meKey);
-  const done = (m.me.todo || []).filter((_, i) => checks[i]).map((t) => t.label);
+  const done = (m.me.todo || []).filter((_, i) => checks[i]).map((t) => t.title);
   const ai = mine ? mine.namedBy.length : m.found ? m.found.answers.length : undefined;
   // 다음 주 '고친 뒤 확인'에 쓰려고 이번 주 꼽은 AI와 엇갈린 정보도 남긴다
   const extra = mine ? { named: mine.namedBy, clash: mine.factClash } : {};

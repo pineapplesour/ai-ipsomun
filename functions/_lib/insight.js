@@ -2,8 +2,8 @@
 // 외부 호출이 없는 순수 함수만 둔다. 테스트: test/insight.test.js
 
 import { kindOf, kindLabel, KINDS } from "./sources.js";
-import { compareFacts } from "./facts.js";
-import { quoteFor, nameVariants, cutAtOthers } from "./quotes.js";
+import { compareFacts, mentionsHours } from "./facts.js";
+import { quoteFor, nameVariants, cutAtOthers, linesWith } from "./quotes.js";
 import { buildMe, findInAnswers } from "./me.js";
 
 export { quoteFor, buildMe, findInAnswers };
@@ -166,6 +166,11 @@ export function buildMarket(results, history, opts = {}) {
     const facts = isPlatform(displayName(e.name))
       ? []
       : compareFacts(namedBy.map((a) => ({ model: a.model, text: cutAtOthers(quoteIn(a, 400), e.name, otherNames(id)) })).filter((q) => q.text));
+    // 꼽은 AI 가운데 이 가게의 시간 이야기를 한마디라도 한 AI가 있나(소개 문단 + 이름이 나온 모든 줄)
+    const hoursSaid = namedBy.some((a) => {
+      const text = byModel.get(a.model)?.response_text;
+      return mentionsHours(quoteIn(a, 400)) || linesWith(text, e.name).some(mentionsHours);
+    });
     const points = trendOf(id, namedBy.length);
     const fw = fourWeeks.get(id) || { mentions: 0, trials: 0 };
     return {
@@ -183,6 +188,7 @@ export function buildMarket(results, history, opts = {}) {
       change: trendLabel(points, weekStart),
       quotes,
       facts,
+      hoursSaid,
       factClash: facts.filter((f) => f.conflict).map((f) => f.key),
     };
   });

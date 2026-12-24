@@ -18,9 +18,6 @@ export function meCard(m, shop, modelName) {
     const w = Number.isFinite(x.weight) ? html` <span class="w" title="GenRank.com이 지역 순위를 낼 때 ${x.name} 답을 치는 무게">${Math.round(x.weight * 100)}%</span>` : "";
     return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}${raw(w)}</b>${sub}</div>`;
   });
-  const weightNote = m.models.some((x) => Number.isFinite(x.weight))
-    ? html`<p class="meta pill-note">%는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 많이 쓰는 AI일수록 커요.</p>`
-    : "";
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
     ? shop.quotes.map(quoteHtml).join("")
@@ -41,8 +38,8 @@ export function meCard(m, shop, modelName) {
       : shop.facts?.length
         ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
         : "";
-  // 엇갈림·빠진 영업시간이 있으면 그 묶음을, 없으면 AI가 소개한 말 묶음을 펼쳐 둔다(휴대폰에서 너무 길지 않게 하나만)
-  const factsOpen = shop.factClash.length > 0 || (n > 0 && Boolean(m.me.factGaps?.hours));
+  // 엇갈림이 있을 때만 영업 정보 묶음을, 없으면 AI가 소개한 말 묶음을 펼쳐 둔다(휴대폰에서 너무 길지 않게 하나만)
+  const factsOpen = shop.factClash.length > 0;
   const counted = (shop.trend || []).filter((p) => p.count > 0).length;
   const trendHint = shop.trend?.length ? html`최근 ${shop.trend.length}주 중 ${counted}주 꼽힘` : "기록 없음";
   const pages = m.me.myPages.length
@@ -56,8 +53,6 @@ export function meCard(m, shop, modelName) {
       ${raw(followUp(m, shop))}
       <p class="big">${raw(big)}</p>
       <div class="ai-row">${pills.map(raw)}</div>
-      ${raw(weightNote)}
-      ${shop.factClash.length ? raw(html`<p class="notice warn">AI끼리 우리 가게 <b>${shop.factClash.join(", ")}</b> 정보를 서로 다르게 말하고 있어요. <a href="#facts" data-open="facts">어떻게 다른지 보기</a></p>`) : ""}
       ${raw(movedLine(m.me.moved, modelName))}
 
       <h3 class="subhead" id="todo">이번 주 할 일</h3>
@@ -135,7 +130,7 @@ export function absentCard(m, modelName) {
       </form>
       ${raw(conclusion)}
       <h3 class="subhead">이번 주 할 일</h3>
-      <p class="meta">AI가 이번 주 답하기 전에 가장 많이 읽은 곳이에요. 여기에 우리 가게가 올라 있는지부터 확인해 보세요.</p>
+      <p class="meta">이번 주 꼽힌 가게에는 있고 우리 가게에는 없을 수 있는 것부터예요. 이것만 고치면 꼽힌다고 단정할 수는 없어요.</p>
       ${raw(todoList(m, todo, modelName, "none"))}
       <div class="groups">
         ${foundQuotes ? raw(group({ title: "AI 답 원문에 나온 우리 가게", hint: `AI ${f.answers.length}곳`, body: foundQuotes })) : ""}
@@ -169,22 +164,30 @@ function todoList(m, todo, modelName, meKey, meId = null) {
     return raw(html`<li><a href="${p.url}" target="_blank" rel="noopener nofollow">${p.title || p.domain}</a>${tag ? raw(html` <span class="by">(${tag})</span>`) : ""}</li>`);
   };
   return html`<ul class="todo" data-key="${checkKey(m, meKey)}">${todo.map((t, i) => {
+    const readBy = t.models.length ? html`이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}` : "";
     const rivalNote = t.pageCount > 1 && t.rivalPageCount;
+    const others = (t.here || []).slice(0, 2).join(", ") + (t.here?.length > 2 ? ` 등 ${t.here.length}곳` : "");
     // 엇갈림 할 일의 AI는 '이 페이지를 읽은 AI'가 아니라 엇갈린 값을 말한 AI다
     const evidence =
       t.kind === "fix-facts"
-        ? html`이 정보를 서로 다르게 말한 AI: ${t.models.map((x) => modelName[x]).join(", ")}`
+        ? t.values.map((v) => html`${v.key}: ${v.said.map((x) => `${factText(x.value)} (${x.models.join(", ")})`).join(" / ")}`).join("<br>")
+        : t.kind === "fill-hours"
+          ? html`우리 가게를 꼽은 AI ${t.models.length}곳 모두 영업시간을 말하지 않았어요.`
+        : t.note
+          ? html`${t.note}`
+        : others
+          ? html`이번 주 꼽힌 ${others}의 페이지가 여기 있어요. 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}`
         : rivalNote
           ? html`AI가 읽은 이 종류 페이지 ${t.pageCount}쪽 가운데 ${t.rivalPageCount}쪽은 다른 가게 이름이 제목에 든 페이지였어요.`
-          : html`이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}`;
+          : readBy;
     return raw(html`<li class="${store[i] ? "done" : ""} ${i >= 3 ? "extra" : ""}">
       <label><input type="checkbox" data-i="${i}" ${store[i] ? raw("checked") : ""}>
-        <span><span class="t">${t.label} 확인하기</span><span class="w">${evidence}</span></span>
+        <span><span class="t">${t.title}</span><span class="w">${raw(evidence)}</span></span>
       </label>
-      <details class="pages-more" ${i === 0 ? raw("open") : ""}><summary>무엇을, 어디서</summary>
+      <details class="pages-more" ${i === 0 && t.kind !== "fix-facts" ? raw("open") : ""}><summary>무엇을, 어디서</summary>
         <p class="d">${t.text}</p>
-        ${t.values?.length ? raw(html`<ul class="said">${t.values.map((v) => raw(html`<li><b>${v.key}</b> ${v.said.map((x) => `${factText(x.value)} (${x.models.join(", ")})`).join(" / ")}</li>`))}</ul>`) : ""}
-        ${rivalNote ? raw(html`<p class="w">이번 주 이곳을 읽은 AI: ${t.models.map((x) => modelName[x]).join(", ")}</p>`) : ""}
+        ${(t.examples || []).map((e) => raw(html`<p class="proof"><b>${e.word}</b> · ${e.shop} · "${e.text}"</p>`))}
+        ${rivalNote && !others ? raw(html`<p class="w">${raw(readBy)}</p>`) : ""}
         ${t.pages.length ? raw(html`<ul class="pages flush">${pageLi(t.pages[0])}</ul>`) : ""}
         ${t.pages.length > 1 ? raw(html`<details class="pages-more flush"><summary>같은 종류 페이지 ${t.pages.length - 1}쪽 더</summary><ul class="pages flush">${t.pages.slice(1).map(pageLi)}</ul></details>`) : ""}
       </details>

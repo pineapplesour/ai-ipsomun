@@ -62,8 +62,13 @@ test("우리 가게: 빠뜨린 AI와 그 AI가 읽은 곳으로 할 일을 만�
   assert.equal(m.me.todo[0].pages[0].url, "https://gana.example.com");
   assert.deepEqual(m.me.todo[0].pages[0].about, ["a"]);
   assert.equal(m.me.todo[0].rivalPageCount, 1);
-  assert.equal(m.me.todo[1].kind, "fill-hours", "꼽은 AI가 영업시간을 말하지 않았으면 채우기 할 일");
-  assert.equal(m.me.factGaps.hours, true);
+  // "주말 예약 가능"처럼 시간 이야기가 한마디라도 있으면 빠졌다고 하지 않는다
+  assert.equal(m.me.factGaps.hours, false);
+  assert.ok(!m.me.todo.some((t) => t.kind === "fill-hours"));
+  const quiet = JSON.parse(JSON.stringify(results).replace("주말 예약 가능", "커트를 잘함"));
+  const q = buildMarket(quiet, history, { me: "다라살롱-testtown" });
+  assert.equal(q.me.todo[1].kind, "fill-hours", "꼽은 AI가 시간을 한마디도 말하지 않았으면 채우기 할 일");
+  assert.equal(q.me.factGaps.hours, true);
 });
 
 test("주별 기록: 기록이 없는 가게는 막대를 만들지 않고, 이번 주 칸은 이번 주 답과 맞춘다", () => {
