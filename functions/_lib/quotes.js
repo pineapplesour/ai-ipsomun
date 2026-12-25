@@ -6,6 +6,7 @@ function cleanMarkdown(text) {
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, "$1") // [글](주소) → 글
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "") // [1, 2] 각주
+    .replace(/_?--cma_[A-Za-z0-9]+_\d+/g, "") // 구글 AI 개요 답에 섞여 오는 인용 표식(_--cma_…_35)
     .replace(/\\([~*_|])/g, "$1") // \~ 같은 이스케이프
     .replace(/[*_`#>]+/g, "")
     .replace(/^\s*[-•]\s*/gm, "")

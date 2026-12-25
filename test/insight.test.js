@@ -138,3 +138,10 @@ test("제목 뒤 문단이 다른 가게 소개면 그 문단을 가져오지 �
   const text2 = "### 가나동물병원\n\n25시동물의료센터는 야간 진료를 합니다.";
   assert.equal(quoteFor(text2, "가나동물병원", 160, ["25시동물의료센터"]), null);
 });
+
+test("인용문에서 구글 AI 개요의 인용 표식을 지운다", async () => {
+  const { quoteFor } = await import("../functions/_lib/quotes.js");
+  const text = "가나헤어 강남점 _--cma_TGO5q4qtsPjuO3KA_35 공식 홈페이지 _--cma_TGO5q4qtsPjuO3KA_36 · 역 근처에서 펌을 잘한다는 평이 많아요.";
+  const q = quoteFor(text, "가나헤어 강남점");
+  assert.ok(q.includes("역 근처") && !/cma|TGO5/.test(q), q);
+});
