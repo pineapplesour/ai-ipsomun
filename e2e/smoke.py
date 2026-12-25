@@ -1,7 +1,7 @@
 """화면 E2E 점검 + 스크린샷.
 사용: python e2e/smoke.py BASE_URL SHOTDIR [STALE_URL]
   STALE_URL: 키 없이 --seed --stale 로 띄운 로컬 서버. 주면 오류·늦은 자료 화면도 점검한다(실제 GenRank.com을 부르지 않음)."""
-import sys, os, json, urllib.request
+import sys, os, json, urllib.request, urllib.parse
 from playwright.sync_api import sync_playwright
 
 BASE, OUT = sys.argv[1].rstrip("/"), sys.argv[2]
@@ -49,6 +49,9 @@ with sync_playwright() as p:
         check("출처: GenRank.com" in pg.text_content("body"), f"{name}: 첫 화면에 출처 표기")
         pg.wait_for_selector("#preview:not([hidden])", timeout=20000)
         check("영업시간을 말하지 않았어요" in pg.text_content("#preview") and pg.locator("#preview .find-card").count() >= 1, f"{name}: 첫 화면에 예시 8곳 점검 결과")
+        if pg.locator(".examples .chip.hot").count():
+            check(pg.locator("#versus .vs > div").count() >= 2, f"{name}: 첫 화면 맨 위에 AI끼리 엇갈린 실제 값")
+        check(pg.locator("#how[open]").count() == (0 if name == "phone" else 1), f"{name}: 단계 설명은 휴대폰에서만 접힘")
         check(pg.locator(".examples .chip").count() >= 4, f"{name}: 예시 버튼(서버가 훑은 순서)")
         shot(pg, f"{name}-1-home")
 
@@ -75,13 +78,17 @@ with sync_playwright() as p:
         check(pg.locator("details#more-all[open]").count() == 0, f"{name}: 동네 전체 결과는 접혀 있음")
         check(pg.locator("#me #draft").count() == 1, f"{name}: 소개 글에 채울 칸")
         pg.locator("#me .todo input").first.check()
+        # 지난주에 한 일은 이번 주 할 일과 같은 종류 두 개로 둔다(그때 빠뜨린 AI = 이번 주 할 일에 적힌 AI)
+        _t = json.load(urllib.request.urlopen(f"{BASE}/api/market?region={REGION}&leaf={LEAF}&me={urllib.parse.quote(ME)}", timeout=60))["me"]["todo"][:2]
+        DID = [{"kind": t["kind"], "title": t["title"], "models": t["models"] if t["kind"] not in ("fix-facts", "fill-hours") else [], "keys": [v["key"] for v in t.get("values", [])]} for t in _t]
         # 고친 뒤 확인: 지난주에 이 기기로 점검했던 기록을 시험으로 넣고(한 일 1개, 그때 꼽은 AI 1곳, 엇갈린 정보) 맨 위 상자를 본다
-        pg.evaluate("""([key, week, named, clash]) => localStorage.setItem(key, JSON.stringify({[week]: {ai: named.length, done: ["네이버 플레이스 정보 채우기"], named, clash}}))""",
-                    [f"log:{_m['question']['slug']}:{ME}", PREV_WEEK, ME_NAMED[:1], ME_CLASH or ["영업시간"]])
+        pg.evaluate("""([key, week, named, clash, did]) => localStorage.setItem(key, JSON.stringify({[week]: {ai: named.length, done: did.map((d) => d.title), did, named, clash}}))""",
+                    [f"log:{_m['question']['slug']}:{ME}", PREV_WEEK, ME_NAMED[:1], ME_CLASH or ["영업시간"], DID])
         pg.reload()
         pg.wait_for_selector("#me .todo", timeout=20000)
         check(pg.locator("#me .todo input").first.is_checked(), f"{name}: 할 일 체크가 새로고침 뒤에도 남음")
-        check(pg.locator("#me .followup li").count() >= 2, f"{name}: 지난 점검 뒤 달라진 것(한 일 → 꼽은 AI 수, 엇갈렸던 정보)")
+        check(pg.locator("#me .followup li").count() >= 2, f"{name}: 지난 점검 뒤 달라진 것(한 일마다 이번 주 결과)")
+        check(pg.locator("#me .todo .again-badge").count() >= 1, f"{name}: 이번 주 할 일에 '지난주에 한 일' 표시")
         # 다른 기기에서 점검표 링크로 열기: 링크의 log= 값만으로 지난 점검 상자가 이어지는지(새 브라우저 공간, 저장 기록 없음)
         if name == "phone":
             packed = pg.evaluate("""() => { const u = new URL(location.href); return u.search; }""")
