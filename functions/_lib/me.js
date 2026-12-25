@@ -6,6 +6,15 @@ import { compareTraits } from "./traits.js";
 import { quoteFor } from "./quotes.js";
 import { serviceName } from "./insight.js";
 
+// 이 동네·업종에서 꼽힌 가게 가운데 AI가 영업시간을 말하지 않은 곳. 카페·미용실처럼 거의 모두가 그러면(70% 이상)
+// 우리 가게만의 문제로 짚지 않는다.
+const COMMON_SHARE = 0.7;
+export function hoursPeers(shops) {
+  const named = shops.filter((s) => s.namedBy.length && !s.platform);
+  const silent = named.filter((s) => !s.hoursSaid).length;
+  return { of: named.length, silent, common: named.length >= 5 && silent / named.length >= COMMON_SHARE };
+}
+
 export function buildMe(market, meIdOrSlug) {
   const shop = market.shops.find((s) => s.id === meIdOrSlug || s.slug === meIdOrSlug);
   if (!shop) return { found: false, todo: todoForAbsent(market), traits: compareTraits(market.shops, null) };
@@ -92,7 +101,9 @@ export function buildMe(market, meIdOrSlug) {
   }
   // 꼽은 AI는 있는데 아무도 영업시간을 말하지 않았으면, 시간을 적어 두는 일을 앞에 둔다
   const { hoursSaid } = shop;
+  const peers = hoursPeers(market.shops);
   const factGaps = {
+    peers,
     hours: !hoursSaid,
     phone: !shop.facts.some((f) => f.key === "전화"),
     address: !shop.facts.some((f) => f.key === "주소"),
@@ -103,11 +114,15 @@ export function buildMe(market, meIdOrSlug) {
     for (const a of market.answers) for (const s2 of a.sources) {
       if ((s2.about || []).includes(shop.id) && !mine.some((p) => p.url === s2.url)) mine.push(s2);
     }
-    // 빠뜨린 AI가 있으면 그 AI가 읽은 곳을 먼저, 모두 꼽았으면 영업시간 채우기를 먼저
-    todo.splice(missing.length ? Math.min(1, todo.length) : 0, 0, {
+    // 이 업종에서 거의 모두가 그러면 맨 뒤에, 아니면 빠뜨린 AI가 읽은 곳 다음에(모두 꼽았으면 맨 앞에) 둔다
+    const at = peers.common ? todo.length : missing.length ? Math.min(1, todo.length) : 0;
+    todo.splice(at, 0, {
       kind: "fill-hours",
       title: "요일별 영업시간을 글로 적어 두기",
       label: "AI 답에 빠진 영업시간",
+      note: peers.common
+        ? `이 동네에서 꼽힌 ${peers.of}곳 중 ${peers.silent}곳이 같아요. 이 업종은 AI가 영업시간을 잘 말하지 않으니 급하지 않아요.`
+        : `이 동네에서 꼽힌 ${peers.of}곳 중 ${peers.of - peers.silent}곳은 AI가 영업시간을 말해 줬는데 우리 가게는 빠졌어요.`,
       text: `우리 가게를 꼽은 AI ${present.length}곳 가운데 영업시간을 말한 곳이 없어요. 손님은 AI 답만 보고는 언제 가야 할지 알 수 없어요. 네이버 플레이스와 홈페이지에 요일별 영업시간과 쉬는 날을 글로 적어 두세요.`,
       models: present.map((a) => a.model),
       pageCount: mine.length,

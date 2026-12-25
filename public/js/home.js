@@ -14,10 +14,9 @@ export function renderHome(root) {
   root.dataset.key = "";
   root.innerHTML = html`
     <section class="card hero">
-      <h1>손님이 AI에게 <em>"우리 동네 ○○ 추천해 줘"</em>라고 물으면, 우리 가게가 나올까요?</h1>
-      <p class="hero-sub">나오더라도 <b>AI가 우리 가게 영업시간·전화를 서로 다르게 말하거나 아예 말하지 않을 수 있어요.</b></p>
-      <p>ChatGPT, 네이버 AI 브리핑 같은 AI 6곳에 매주 같은 질문을 하고 답을 모으는 GenRank.com 자료로,
-      AI끼리 엇갈리거나 빠진 우리 가게 정보와 그 정보를 AI가 어디서 읽었는지 찾아, 이번 주 고칠 곳을 골라 드려요.</p>
+      <h1>AI가 손님에게 우리 가게 <em>주소·영업시간</em>을 맞게 말하고 있을까요?</h1>
+      <div class="versus" id="versus" aria-live="polite"><p class="vq">이번 주 AI 답을 견주어 보고 있어요…</p></div>
+      <p>손님이 "마포 소아과 추천해 줘"라고 물었을 때 AI 6곳이 우리 가게를 꼽는지, 정보를 서로 다르게 말하지는 않는지 GenRank.com의 매주 측정 자료로 찾아 이번 주 고칠 곳을 골라 드려요.</p>
 
       <form id="pick" autocomplete="off">
         <div class="field">
@@ -42,15 +41,14 @@ export function renderHome(root) {
       <div class="preview" id="preview" hidden></div>
     </section>
 
-    <section class="card">
-      <h2>이렇게 점검해요</h2>
-      <p class="lead">매주 월요일 5분이면 돼요.</p>
+    <details class="card fold" id="how" ${matchMedia("(min-width: 720px)").matches ? raw("open") : ""}>
+      <summary><h2>이렇게 점검해요</h2><p class="lead">매주 월요일 5분이면 돼요.</p></summary>
       <ol class="steps">
         <li><span class="n">1</span><div><b>AI 6곳의 이번 주 답을 봐요</b><span>"마포 소아과 추천해 줘"에 AI마다 어떤 곳을 꼽았는지, 몇 곳이 같은 가게를 꼽았는지 보여요.</span></div></li>
         <li><span class="n">2</span><div><b>우리 가게를 골라요</b><span>꼽아 준 AI와 빠뜨린 AI, AI마다 다르게 말한 영업시간·전화·주소와 그 문장, GenRank.com이 측정한 주마다의 변화가 나와요.</span></div></li>
         <li><span class="n">3</span><div><b>이번 주 할 일을 챙겨요</b><span>우리 가게를 빠뜨린 AI가 읽은 사이트(네이버 플레이스, 블로그, 업종 정보 사이트…)를 열어 우리 가게 정보부터 확인해요.</span></div></li>
       </ol>
-    </section>
+    </details>
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. AI가 답을 만들 때 무엇을 읽었는지 보여 줄 뿐이에요.</p>
@@ -71,13 +69,14 @@ async function showPreview(root) {
   try {
     spot = await api("/api/spotlight");
   } catch {
+    root.querySelector("#versus").hidden = true;
     return; // 미리보기는 없어도 쓰는 데 지장이 없다(예시 버튼은 그대로 쓸 수 있다)
   }
   const ok = spot.examples.filter((x) => !x.failed);
   // 예시 버튼을 엇갈림 있는 곳부터 다시 그린다. 엇갈림이 없으면 영업시간이 빠진 가게 수를 적는다
   root.querySelector(".examples .chips").innerHTML = ok
     .map((e) => {
-      const tag = e.clash.length ? `엇갈림 ${e.clash.length}` : e.silentHours ? `시간 없음 ${e.silentHours}` : "";
+      const tag = e.clash.length ? `엇갈림 ${e.clash.length}` : e.silentHours && !e.silentCommon ? `시간 빠짐 ${e.silentHours}/${e.named}` : "";
       return html`<button class="chip${e.clash.length ? " hot" : ""}" type="button" data-r="${e.region}" data-c="${e.leaf}">${e.label}${tag ? raw(` <span class="dot${e.clash.length ? "" : " calm"}">${tag}</span>`) : ""}</button>`;
     })
     .join("");
@@ -86,7 +85,7 @@ async function showPreview(root) {
   const clashAt = ok.find((x) => x.clash.length);
   const clash = clashAt?.clash[0];
   // 꼽은 AI가 가장 많은데 시간 이야기가 없는 가게
-  const quietAt = ok.filter((x) => x.silentTop && x !== clashAt).sort((a, b) => b.silentTop.n - a.silentTop.n)[0];
+  const quietAt = ok.filter((x) => x.silentTop && !x.silentCommon && x !== clashAt).sort((a, b) => b.silentTop.n - a.silentTop.n)[0];
   const quiet = quietAt?.silentTop;
   const cards = [];
   if (quiet) {
@@ -94,18 +93,20 @@ async function showPreview(root) {
       <p><b>${quiet.name}</b> (${quietAt.label})<br>AI ${quiet.n}곳이 꼽았는데 영업시간을 말한 AI는 없어요.</p>
       <button class="btn secondary small" type="button" data-r="${quietAt.region}" data-c="${quietAt.leaf}" data-m="${quiet.slug}">점검표 보기</button></div>`);
   }
+  const versus = root.querySelector("#versus");
+  versus.hidden = !clash;
   if (clash) {
-    cards.push(html`<div class="find-card"><b class="k">엇갈린 ${clash.key}</b>
-      <p><b>${clash.name}</b> (${clashAt.label})<br>${clash.values.map((v) => `${factText(v.value)}(AI ${v.n}곳)`).join(" / ")}</p>
-      <button class="btn secondary small" type="button" data-r="${clashAt.region}" data-c="${clashAt.leaf}" data-m="${clash.slug}">점검표 보기</button></div>`);
+    versus.innerHTML = html`<p class="vq">이번 주 실제 답 · ${clash.name}의 ${clash.key}</p>
+      <div class="vs">${clash.values.map((v) => raw(html`<div><span>${v.models.join(", ")}</span><b>${factText(v.value)}</b></div>`))}</div>
+      <button class="vlink" type="button" data-r="${clashAt.region}" data-c="${clashAt.leaf}" data-m="${clash.slug}">근거 문장과 고칠 곳 보기</button>`;
   }
   box.innerHTML = html`
     <p class="pq">이번 주 예시 ${ok.length}곳을 미리 점검했어요</p>
-    <p class="tally">AI가 꼽은 가게 ${spot.named}곳 가운데 <em>${spot.silentHours}곳</em>은 어느 AI도 영업시간을 말하지 않았어요.</p>
+    ${spot.hours.named ? raw(html`<p class="tally">AI가 영업시간을 곧잘 말하는 예시 ${spot.hours.labels.length}곳에서도, 꼽힌 가게 ${spot.hours.named}곳 중 <em>${spot.hours.silent}곳</em>은 어느 AI도 영업시간을 말하지 않았어요.</p>`) : ""}
     <div class="find-cards">${cards.map(raw)}</div>
-    <p class="src">시간 이야기가 한마디라도 있으면 뺀 수예요 · 측정 주 ${weekLabel(spot.week)} · 출처: GenRank.com</p>`;
+    <p class="src">시간 이야기가 한마디라도 있으면 뺀 수예요${spot.hoursCommon.named ? `. ${spot.hoursCommon.labels.join("·")}는 거의 모두(${spot.hoursCommon.named}곳 중 ${spot.hoursCommon.silent}곳) 그래서 따로 셌어요` : ""} · 측정 주 ${weekLabel(spot.week)} · 출처: GenRank.com</p>`;
   box.hidden = false;
-  box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => go({ region: b.dataset.r, leaf: b.dataset.c, me: b.dataset.m })));
+  root.querySelectorAll("#preview button, #versus button").forEach((b) => b.addEventListener("click", () => go({ region: b.dataset.r, leaf: b.dataset.c, me: b.dataset.m })));
 }
 
 function bindChips(root) {
