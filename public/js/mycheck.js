@@ -1,7 +1,7 @@
 // 우리 가게 점검표: 위에는 꼽은 AI·지난주 변화·이번 주 할 일만, 나머지는 접힌 묶음으로
 import { html, raw, weekLabel, shortDate, josa, factText } from "./ui.js";
 import { factsBlock, draftBlock, traitsBlock } from "./myfacts.js";
-import { followUp, myLog, weeksBars, checkKey, loadChecks } from "./mylog.js";
+import { followUp, lastDid, myLog, weeksBars, checkKey, loadChecks } from "./mylog.js";
 
 export function meCard(m, shop, modelName) {
   const okModels = m.answers.filter((a) => a.ok).map((a) => a.model);
@@ -10,14 +10,15 @@ export function meCard(m, shop, modelName) {
     n === 0
       ? html`이번 주에는 AI ${okModels.length}곳 모두 <em class="zero">${josa(shop.name)}</em> 꼽지 않았어요`
       : html`AI ${okModels.length}곳 중 <em>${n}곳</em>이 이번 주 ${josa(shop.name)} 꼽았어요`;
-  const pills = m.models.map((x) => {
-    const on = shop.namedBy.includes(x.id);
-    const ok = okModels.includes(x.id);
-    const sub = !ok ? "답 없음" : on ? `${shop.ranks[x.id]}번째로 꼽음` : "빠뜨림";
-    // 이름 옆 %: GenRank.com이 지역 순위를 낼 때 이 AI 답을 치는 무게(꼽힌 AI가 얼마나 무게 있는지 함께 보이게)
-    const w = Number.isFinite(x.weight) ? html` <span class="w" title="GenRank.com이 지역 순위를 낼 때 ${x.name} 답을 치는 무게">${Math.round(x.weight * 100)}%</span>` : "";
-    return html`<div class="ai-pill ${on ? "on" : "off"}"><b>${x.name}${raw(w)}</b>${sub}</div>`;
-  });
+  // AI 6곳을 '꼽음'과 '빠뜨림' 두 줄로만 적는다(휴대폰 첫 화면에 할 일이 보이게)
+  const pill = (x, on, sub) => html`<span class="ai-pill ${on ? "on" : "off"}"><b>${x.name}</b>${sub ? raw(html` ${sub}`) : ""}</span>`;
+  const line = (label, list) => (list.length ? html`<div class="ai-line"><span class="al">${label}</span><span class="av">${list.map(raw)}</span></div>` : "");
+  const on = m.models.filter((x) => shop.namedBy.includes(x.id));
+  const off = m.models.filter((x) => !shop.namedBy.includes(x.id));
+  const aiLines =
+    line("꼽음", on.map((x) => pill(x, true, shop.ranks[x.id] ? `${shop.ranks[x.id]}번째` : ""))) +
+    line("빠뜨림", off.filter((x) => okModels.includes(x.id)).map((x) => pill(x, false, ""))) +
+    line("답 없음", off.filter((x) => !okModels.includes(x.id)).map((x) => pill(x, false, "")));
   const quoteHtml = (q) => html`<div class="quote"><div class="who">${modelName[q.model]}</div><p>"${q.text}"</p></div>`;
   const quotes = shop.quotes.length
     ? shop.quotes.map(quoteHtml).join("")
@@ -33,7 +34,7 @@ export function meCard(m, shop, modelName) {
   const draft = draftBlock(m, shop);
   const factHint = shop.factClash.length
     ? html`<span class="badge down">${shop.factClash.join(", ")} AI마다 달라요</span>`
-    : n > 0 && m.me.factGaps?.hours
+    : n > 0 && m.me.factGaps?.hours && !m.me.factGaps.peers?.common
       ? html`<span class="badge down">영업시간을 말한 AI 없음</span>`
       : shop.facts?.length
         ? html`${shop.facts.length}가지 정보, 엇갈림 없음`
@@ -52,7 +53,7 @@ export function meCard(m, shop, modelName) {
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
       ${raw(followUp(m, shop))}
       <p class="big">${raw(big)}</p>
-      <div class="ai-row">${pills.map(raw)}</div>
+      <div class="ai-lines">${raw(aiLines)}</div>
       ${raw(movedLine(m.me.moved, modelName))}
 
       <h3 class="subhead" id="todo">이번 주 할 일</h3>
@@ -60,7 +61,7 @@ export function meCard(m, shop, modelName) {
         ? "우리 가게를 빠뜨린 AI가 이번 주 읽은 곳 가운데 사장님이 직접 고칠 수 있는 곳부터예요. 빠진 이유가 이것뿐이라고 단정할 수는 없어요."
         : "이번 주에는 모든 AI가 우리 가게를 꼽았어요. 지금 정보가 계속 맞게 남도록 AI가 많이 읽는 곳을 확인해요."}</p>
       ${raw(todoList(m, m.me.todo, modelName, shop.slug, shop.id))}
-      <p class="meta">한 일을 체크해 두면 다음 주 이 점검표 맨 위에 '한 일 → 꼽은 AI 수, 엇갈렸던 정보가 맞춰졌는지'가 나와요(이 기기에만 저장).</p>
+      <p class="meta">한 일을 체크해 두면 다음 주 이 점검표 맨 위에 한 일마다 그 뒤 AI 답이 어떻게 됐는지 나와요(이 기기에만 저장).</p>
 
       <div class="groups">
         ${raw(group({ id: "facts", title: "AI가 말한 우리 가게 정보", hint: factHint, body: facts, open: factsOpen }))}
@@ -123,7 +124,7 @@ export function absentCard(m, modelName) {
     <section class="card me" id="me">
       <p class="meta">우리 가게 점검표 · ${weekLabel(m.week.start)}</p>
       <p class="big">이번 주 AI 답의 가게 목록에 <em class="zero">우리 가게가 없어요</em></p>
-      <p class="lead">AI ${m.summary.answered}곳이 "${m.question.text}"에 ${m.summary.namedShops}곳을 꼽았어요. 가게 이름을 적으면 AI 답 원문과 AI가 읽은 페이지에서 찾아봐요.</p>
+      <p class="lead">측정하지 않는 동네라서가 아니에요. ${m.region.label} ${m.leaf.name}은(는) 매주 측정하고 있고, 이번 주 AI ${m.summary.answered}곳이 "${m.question.text}"에 ${m.summary.namedShops}곳을 꼽았는데 그 안에 없다는 뜻이에요. 다른 이름으로 나왔을 수도 있으니 가게 이름으로 먼저 찾아보세요.</p>
       <form class="find" id="find-form">
         <input class="input" id="find-name" maxlength="40" placeholder="우리 가게 이름" aria-label="우리 가게 이름" value="${f?.name || ""}">
         <button class="btn small" type="submit">AI 답 원문에서 찾기</button>
@@ -156,6 +157,7 @@ function exampleBlock(m, modelName) {
 function todoList(m, todo, modelName, meKey, meId = null) {
   if (!todo.length) return html`<p class="meta">이번 주 답에는 출처가 달리지 않아 할 일을 고르지 못했어요.</p>`;
   const store = loadChecks(m, meKey);
+  const before = lastDid(m, meKey);
   const pageLi = (p) => {
     // 제목에 가게 이름이 든 페이지: 우리 가게 페이지인지, 다른 가게 페이지인지 갈라 적는다
     const ids = p.about || [];
@@ -172,7 +174,7 @@ function todoList(m, todo, modelName, meKey, meId = null) {
       t.kind === "fix-facts"
         ? t.values.map((v) => html`${v.key}: ${v.said.map((x) => `${factText(x.value)} (${x.models.join(", ")})`).join(" / ")}`).join("<br>")
         : t.kind === "fill-hours"
-          ? html`우리 가게를 꼽은 AI ${t.models.length}곳 모두 영업시간을 말하지 않았어요.`
+          ? html`우리 가게를 꼽은 AI ${t.models.length}곳 모두 영업시간을 말하지 않았어요. ${t.note || ""}`
         : t.note
           ? html`${t.note}`
         : others
@@ -182,9 +184,9 @@ function todoList(m, todo, modelName, meKey, meId = null) {
           : readBy;
     return raw(html`<li class="${store[i] ? "done" : ""} ${i >= 3 ? "extra" : ""}">
       <label><input type="checkbox" data-i="${i}" ${store[i] ? raw("checked") : ""}>
-        <span><span class="t">${t.title}</span><span class="w">${raw(evidence)}</span></span>
+        <span><span class="t">${t.title}</span>${before.has(t.kind) ? raw(` <span class="badge again-badge">지난주에 한 일 · 다시 확인</span>`) : ""}<span class="w">${raw(evidence)}</span></span>
       </label>
-      <details class="pages-more" ${i === 0 && t.kind !== "fix-facts" ? raw("open") : ""}><summary>무엇을, 어디서</summary>
+      <details class="pages-more" ${i === 0 && t.kind !== "fix-facts" ? raw("open") : ""}><summary>어떻게 하나요</summary>
         <p class="d">${t.text}</p>
         ${(t.examples || []).map((e) => raw(html`<p class="proof"><b>${e.word}</b> · ${e.shop} · "${e.text}"</p>`))}
         ${rivalNote && !others ? raw(html`<p class="w">${raw(readBy)}</p>`) : ""}

@@ -36,7 +36,7 @@ export function renderMarketError(root, err, retry) {
     <section class="card">
       <button class="back" type="button" data-act="home">← 처음으로</button>
       <h2>${notFound ? "이 지역·업종은 아직 볼 수 없어요" : "AI 답을 불러오지 못했어요"}</h2>
-      <p class="lead">${notFound ? "GenRank.com이 이 지역에서 이 업종은 아직 측정하지 않거나 공개하지 않았어요." : `${err.message}${err.status === 429 ? ". 1분쯤 뒤에 다시 눌러 주세요" : ""}`}</p>
+      <p class="lead">${notFound ? "GenRank.com이 이 지역에서 이 업종은 아직 측정하지 않거나 공개하지 않았어요. 우리 가게가 AI에 안 나온다는 뜻은 아니에요." : `${err.message}${err.status === 429 ? ". 1분쯤 뒤에 다시 눌러 주세요" : ""}`}</p>
       ${notFound ? "" : raw(`<p class="meta">이 조합은 아직 저장해 둔 결과도 없어요. 저장해 둔 결과가 있으면 GenRank.com이 응답하지 않을 때도 그 결과를 날짜와 함께 보여 드려요.</p>`)}
       ${notFound ? raw(`<div id="suggest"></div><button class="btn" type="button" data-act="home2">지역·업종 다시 고르기</button>`) : raw(`<button class="btn" type="button" data-act="retry">다시 불러오기</button><button class="btn secondary" type="button" data-act="home2">다른 지역·업종 고르기</button>`)}
     </section>
@@ -112,7 +112,7 @@ export function renderMarket(root, m, { me }) {
 
     <footer class="note">
       <p>AI가 꼽은 횟수는 가게의 실력이나 매출 순위가 아니에요. 같은 질문에 AI 6곳이 이번 주에 한 답을 모아 보여 줄 뿐이에요.</p>
-      <p>AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요. 전화·주소·영업시간 뽑기는 <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">8개 지역·업종 AI 답 원문 222개 값과 대조</a>해 두었어요.</p>
+      <p>문장 인용은 GenRank.com이 공개한 AI 답변 원문에서 가져왔어요. 전화·주소·영업시간 뽑기는 <a href="https://github.com/pineapplesour/ai-ipsomun/blob/main/docs/fact-audit.md" target="_blank" rel="noopener">8개 지역·업종 AI 답 원문 222개 값과 대조</a>해 두었어요.</p>
       <p>출처: GenRank.com · <a href="${questionUrl}" target="_blank" rel="noopener">이 질문의 원문 답변</a> · <a href="${categoryUrl}" target="_blank" rel="noopener">${m.region.label} ${m.leaf.name} 순위</a> · 측정 ${weekLabel(m.week.start)}, 방법론 v${m.week.methodology || "-"} · 불러온 시각 ${dateTime(m.data.savedAt)}</p>
     </footer>
   `;
@@ -196,9 +196,9 @@ function answersCard(m, modelName, mine, open) {
         })
         .join("")}${more > 0 ? `<li class="more-n">+${more}곳</li>` : ""}</ol>`;
     }
-    return html`<article class="ai-card"><header><b>${x.name}</b><span>순위에 치는 무게 ${Math.round(x.weight * 100)}%</span></header>${raw(body)}</article>`;
+    return html`<article class="ai-card"><header><b>${x.name}</b><span>순위 반영 ${Math.round(x.weight * 100)}%</span></header>${raw(body)}</article>`;
   });
-  const note = html`<p class="meta">AI 이름 옆 %는 GenRank.com이 동네 순위를 낼 때 그 AI 답을 치는 무게예요. 무게가 큰 AI에서 꼽힐수록 순위에 크게 반영돼요.</p>`;
+  const note = html`<p class="meta">'순위 반영'은 GenRank.com이 동네 순위를 낼 때 그 AI의 답을 얼마나 크게 치는지예요. 클수록 그 AI에서 꼽힌 것이 순위에 크게 반영돼요.</p>`;
   return fold({ title: "AI마다 꼽은 곳이 달라요", lead: line + note, body: html`<div class="ai-cards">${cards.map(raw)}</div>`, open });
 }
 

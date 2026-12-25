@@ -14,7 +14,8 @@ export function followUp(m, shop) {
   const e = all[week];
   const thenAi = e.ai ?? shop.trend?.find((p) => p.week === week)?.count;
   const lines = [];
-  lines.push(e.done?.length ? html`한 일: <b>${e.done.join(", ")}</b>` : "체크한 할 일 없음");
+  if (e.did?.length) for (const d of e.did) lines.push(html`<b>${d.title}</b> → ${raw(resultOf(d, m, shop))}`);
+  else lines.push(e.done?.length ? html`한 일: <b>${e.done.join(", ")}</b>` : "체크한 할 일 없음");
   // GenRank.com 기록으로 같은 주 비교(movedLine)가 이미 보이면 AI 수·AI 이름 줄은 겹치므로 빼고 한 일·엇갈림만 둔다
   const sameAsMoved = m.me?.moved?.week === week;
   if (!sameAsMoved && thenAi !== undefined) lines.push(html`꼽은 AI <b>${thenAi}곳 → 이번 주 ${shop.namedBy.length}곳</b>`);
@@ -24,10 +25,47 @@ export function followUp(m, shop) {
     if (added.length) lines.push(html`새로 꼽은 AI: ${added.join(", ")}`);
     if (dropped.length) lines.push(html`빠진 AI: ${dropped.join(", ")}`);
   }
-  for (const k of e.clash || []) {
+  const told = e.did?.some((d) => d.kind === "fix-facts"); // 위에서 이미 결과를 적었으면 되풀이하지 않는다
+  for (const k of told ? [] : e.clash || []) {
     lines.push(shop.factClash.includes(k) ? html`엇갈렸던 ${k}: <b class="down">아직 AI마다 달라요</b>` : html`엇갈렸던 ${k}: <b class="up">이번 주에는 같게 말해요</b>`);
   }
   return html`<div class="notice info followup"><b>지난 점검(${shortDate(week)} 주) 뒤 달라진 것</b><ul>${raw(lines.map((l) => `<li>${l}</li>`).join(""))}</ul></div>`;
+}
+
+// 지난주에 한 일 하나의 이번 주 결과. 한 일 때문이라고 단정하지 않고, 그 일과 이어진 AI가 이번 주 어떻게 답했는지만 적는다
+function resultOf(d, m, shop) {
+  const name = (id) => m.models.find((x) => x.id === id)?.name || id;
+  if (d.kind === "fix-facts") {
+    const left = (d.keys || []).filter((k) => shop.factClash.includes(k));
+    return left.length ? html`${left.join("·")}, <b class="down">아직 AI마다 달라요</b>` : html`<b class="up">이번 주에는 엇갈리지 않았어요</b>`;
+  }
+  if (d.kind === "fill-hours") return shop.hoursSaid ? html`<b class="up">이번 주에는 영업시간을 말한 AI가 있어요</b>` : html`<b class="down">아직 영업시간을 말한 AI가 없어요</b>`;
+  const then = (d.models || []).filter((x) => m.models.some((y) => y.id === x));
+  if (!then.length) return "이번 주에 다시 확인해요";
+  const now = then.filter((x) => shop.namedBy.includes(x));
+  return now.length
+    ? html`그때 빠뜨린 AI ${then.length}곳 중 <b class="up">${now.map(name).join(", ")}</b>에 이번 주 나왔어요`
+    : html`그때 빠뜨린 ${then.map(name).join(", ")}에는 <b class="down">아직 안 나와요</b>`;
+}
+
+// 지난 점검에서 체크한 할 일의 종류(이번 주 할 일 목록에 '지난주에 한 일'로 표시)
+export function lastDid(m, meKey) {
+  try {
+    const all = JSON.parse(localStorage.getItem(logKey(m, meKey)) || "{}");
+    const week = Object.keys(all).filter((w) => w < m.week.start).sort().at(-1);
+    return new Set((all[week]?.did || []).map((d) => d.kind));
+  } catch {
+    return new Set();
+  }
+}
+
+// 링크로 받은 '한 일' 기록에서 아는 모양만 남긴다
+function cleanDid(list) {
+  const strings = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string").slice(0, 10) : []);
+  return list
+    .filter((d) => d && typeof d.kind === "string" && typeof d.title === "string")
+    .slice(0, 10)
+    .map((d) => ({ kind: d.kind, title: d.title, models: strings(d.models), keys: strings(d.keys) }));
 }
 
 // 점검표 링크에 지난 점검 기록(최근 4주)을 담아, 다른 기기에서 링크를 열어도 '지난 점검 뒤 달라진 것'이 이어지게 한다.
@@ -56,6 +94,7 @@ export function mergeLog(m, meKey, packed) {
       all[w] = {
         ai: Number.isFinite(e.ai) ? e.ai : undefined,
         done: Array.isArray(e.done) ? e.done.filter((x) => typeof x === "string").slice(0, 10) : [],
+        ...(Array.isArray(e.did) ? { did: cleanDid(e.did) } : {}),
         ...(Array.isArray(e.named) ? { named: e.named.filter((x) => typeof x === "string") } : {}),
         ...(Array.isArray(e.clash) ? { clash: e.clash.filter((x) => typeof x === "string") } : {}),
       };
@@ -131,9 +170,17 @@ export function recordMyWeek(m, mine, meParam) {
   const meKey = mine ? mine.slug : meParam === "none" ? "none" : null;
   if (!meKey || !m.me) return;
   const checks = loadChecks(m, meKey);
-  const done = (m.me.todo || []).filter((_, i) => checks[i]).map((t) => t.title);
+  const checked = (m.me.todo || []).filter((_, i) => checks[i]);
+  const done = checked.map((t) => t.title);
+  // 다음 주에 한 일마다 결과를 이으려고, 그 일과 이어진 AI(그때 우리 가게를 빠뜨린 AI)와 엇갈린 항목을 남긴다
+  const did = checked.map((t) => ({
+    kind: t.kind,
+    title: t.title,
+    models: (t.models || []).filter((x) => !mine?.namedBy.includes(x)),
+    keys: (t.values || []).map((v) => v.key),
+  }));
   const ai = mine ? mine.namedBy.length : m.found ? m.found.answers.length : undefined;
   // 다음 주 '고친 뒤 확인'에 쓰려고 이번 주 꼽은 AI와 엇갈린 정보도 남긴다
   const extra = mine ? { named: mine.namedBy, clash: mine.factClash } : {};
-  saveLog(m, meKey, { ai, done, ...extra });
+  saveLog(m, meKey, { ai, done, did, ...extra });
 }
